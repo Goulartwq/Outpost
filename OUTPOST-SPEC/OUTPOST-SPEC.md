@@ -6,6 +6,98 @@ Centro de comando pessoal de IA para Linux. Acompanha o agente **POLARIS**, os p
 
 ---
 
+## Como deve ser o Outpost
+
+### A ideia em uma frase
+Um lugar só para ver **o que o PC e o POLARIS estão fazendo** e agir sobre isso, sem abrir cinco sites e três terminais.
+
+### Um dia de uso
+1. Você abre o Outpost e a Visão geral mostra: PC bem, 9Router ligado, uma tarefa esperando aprovação.
+2. Clica na tarefa. O POLARIS quer instalar uma dependência e mostra o comando exato.
+3. Você aprova e acompanha a saída no terminal, ao vivo.
+4. Um provedor falha. Ao clicar, o painel à direita explica o erro e o que conferir.
+5. Em Meu PC, você vê qual processo está pesando.
+
+### A sensação que deve passar
+- **Calmo:** fundo escuro, poucas cores. Cor forte só quando algo precisa de atenção.
+- **Denso, mas organizado:** listas e linhas finas no lugar de cards gigantes.
+- **Rápido:** tudo responde na hora e os detalhes abrem sem trocar de página.
+- **Honesto:** se não há dado, a tela diz isso.
+
+**Não é:** painel administrativo cheio de gráficos coloridos, chat com um menu do lado ou tela "hacker" neon.
+
+### Estrutura geral
+```
+┌────────────┬──────────────────────────────────┬──────────────┐
+│ OUTPOST  « │ TRABALHO / VISÃO GERAL           │ Detalhes   × │
+│            │ Visão geral          [Atualizar] │              │
+│ Visão geral│                                  │ (só abre ao  │
+│ Polaris    │ conteúdo da página               │  clicar em   │
+│ Projetos   │                                  │  um item)    │
+│ Provedores │                                  │              │
+│ Meu PC     │                                  │              │
+│ Atividades │                                  │              │
+│ Config.    │                                  │              │
+└────────────┴──────────────────────────────────┴──────────────┘
+```
+
+### Visão geral
+![Referência: visao-geral](imagens/visao-geral.svg)
+
+```
+[ Sistema ] [ Provedores ] [ Tarefas ] [ CPU ] [ RAM ]
+
+PRECISA DE ATENÇÃO
+ ! Tarefa aguardando aprovação                    [Ver]
+
+ATIVIDADE RECENTE              TAREFAS
+ hora  origem  evento           nome  estado  etapa
+```
+
+### Polaris
+![Referência: polaris](imagens/polaris.svg)
+
+```
+┌ Tarefas ──┬ Tarefa atual ────────────────┬ Contexto ─┐
+│ em curso  │ Pedido                       │ modelo    │
+│ anteriores│ Plano  ✓ ✓ ● ○ ○             │ provedor  │
+│ [Nova]    │ Terminal (saída ao vivo)     │ tempo     │
+│           │ [Aprovar] [Recusar] [Parar]  │ arquivos  │
+└───────────┴──────────────────────────────┴───────────┘
+```
+
+### Provedores
+![Referência: provedores](imagens/provedores.svg)
+
+```
+[Visão geral] Conexões  Modelos  Utilização  Diagnóstico
+ Nome        Estado        Modelos   Verificado     ⋯
+```
+Uma linha por provedor. Clicar abre o painel de detalhes.
+
+### Meu PC
+```
+Resumo  [Desempenho]  Armazenamento  Rede  Processos
+[ gráfico CPU ]          [ gráfico RAM ]
+[ gráfico rede ]         [ gráfico GPU ]
+```
+
+### O que pegar de cada referência
+| Referência | Copiar a ideia de | Não copiar |
+|---|---|---|
+| Linear | barra lateral, densidade, painel de detalhes | marca e telas idênticas |
+| Vercel | métricas limpas | visual preto puro |
+| Raycast | menu de comandos e transparência | blur em tudo |
+| Proxmox | organização de recursos e gráficos | aparência antiga e carregada |
+
+---
+
+## Situação atual
+
+O Outpost **já roda em Tauri**, mas ainda com a interface antiga. A prioridade é **trocar a interface** (seções 2 e 3, depois cada tela), mantendo o backend, os comandos Tauri e o que já funciona. Não refazer a migração.
+
+---
+
 ## 0. Regras para quem for implementar
 
 1. **Audite antes de mudar.** Identifique framework, linguagem, estilos, estado, rotas, persistência e integrações. Não presuma tecnologias.
@@ -309,6 +401,5 @@ A Visão geral vem depois porque depende dos dados das outras telas.
 
 ## 13. Decisões em aberto (responder na auditoria)
 
-- O app continua web ou vira desktop (ex.: Tauri)?
 - O POLARIS será construído do zero ou usará um agente existente, como o OpenCode, como motor?
 - Onde ficam os eventos e o histórico (ex.: SQLite)?

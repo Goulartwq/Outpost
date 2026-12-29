@@ -8,6 +8,7 @@ import Rede from './telas/Rede';
 import Configuracoes from './telas/Configuracoes';
 import Login from './telas/Login';
 import BarraLateral from './componentes/BarraLateral';
+import ErrorBoundary from './componentes/ErrorBoundary';
 import type { Pagina } from './tipos';
 import './estilos.css';
 
@@ -33,21 +34,23 @@ export default function App() {
         onLogout={() => setToken(null)}
       />
       <main className="conteudo">
-        {pagina === 'inicio' ? (
-          <Inicio />
-        ) : pagina === 'meupc' ? (
-          <MeuPc />
-        ) : pagina === 'sistema' ? (
-          <Sistema />
-        ) : pagina === 'uso' ? (
-          <Uso token={token} />
-        ) : pagina === 'provedores' ? (
-          <Provedores token={token} />
-        ) : pagina === 'rede' ? (
-          <Rede />
-        ) : (
-          <Configuracoes />
-        )}
+        <ErrorBoundary>
+          {pagina === 'inicio' ? (
+            <Inicio />
+          ) : pagina === 'meupc' ? (
+            <MeuPc />
+          ) : pagina === 'sistema' ? (
+            <Sistema />
+          ) : pagina === 'uso' ? (
+            <Uso token={token} />
+          ) : pagina === 'provedores' ? (
+            <Provedores token={token} />
+          ) : pagina === 'rede' ? (
+            <Rede />
+          ) : (
+            <Configuracoes />
+          )}
+        </ErrorBoundary>
       </main>
     </div>
   );
