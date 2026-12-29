@@ -1,0 +1,122 @@
+/* Polarís — tema limpo, organizado e leve.
+   Cores definidas como variáveis para fácil ajuste de tema claro/escuro. */
+
+:root {
+  --fundo: #fafafa;
+  --fundo-cartao: #ffffff;
+  --texto: #1a1a1a;
+  --texto-suave: #666666;
+  --borda: #e5e5e5;
+  --destaque: #2563eb;
+  --erro: #dc2626;
+  --conectado: #16a34a;
+  --desconectado: #ca8a04;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --fundo: #0f172a;
+    --fundo-cartao: #1e293b;
+    --texto: #f1f5f9;
+    --texto-suave: #94a3b8;
+    --borda: #334155;
+    --destaque: #3b82f6;
+    --erro: #ef4444;
+    --conectado: #22c55e;
+    --desconectado: #eab308;
+  }
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html, body, #root {
+  height: 100%;
+}
+
+body {
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  background-color: var(--fundo);
+  color: var(--texto);
+  line-height: 1.5;
+  padding: 1.5rem;
+}
+
+.tela-inicio {
+  max-width: 720px;
+  margin: 0 auto;
+}
+
+h1 {
+  font-size: 1.75rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  margin-bottom: 0.25rem;
+}
+
+.subtitulo {
+  color: var(--texto-suave);
+  margin-bottom: 2rem;
+  font-size: 0.95rem;
+}
+
+.cartao {
+  background-color: var(--fundo-cartao);
+  border: 1px solid var(--borda);
+  border-radius: 12px;
+  padding: 1.5rem;
+  margin-bottom: 1rem;
+}
+
+.cartao h2 {
+  font-size: 1rem;
+  font-weight: 600;
+  margin-bottom: 0.75rem;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.status {
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.status.conectado { color: var(--conectado); }
+.status.conectando { color: var(--desconectado); }
+.status.desconectado { color: var(--desconectado); }
+.status.erro { color: var(--erro); }
+
+.erro {
+  color: var(--erro);
+  font-size: 0.875rem;
+  margin-top: 0.5rem;
+}
+
+dl {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5rem 1rem;
+}
+
+dt {
+  color: var(--texto-suave);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+dd {
+  font-size: 0.95rem;
+}
+
+.vazio {
+  color: var(--texto-suave);
+  font-size: 0.95rem;
+  text-align: center;
+  padding: 2rem 0;
+}
