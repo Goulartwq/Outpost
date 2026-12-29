@@ -1,25 +1,32 @@
 use axum::{
     Json, Router,
-    extract::State,
+    extract::{Query, State},
     http::{HeaderMap, StatusCode},
     response::sse::{Event, Sse},
     routing::get,
 };
+use serde::Deserialize;
 use serde_json::json;
 use std::convert::Infallible;
 use std::sync::Arc;
 use tokio::sync::{RwLock, watch};
 use tokio_stream::{Stream, StreamExt, wrappers::WatchStream};
-use tracing::info;
+use tracing::{info, warn};
 
-use crate::modelos::{AppState, HealthResponse, MetricaProcesso, Metricas};
+use crate::{
+    alertas::{AcaoAlerta, GerenciadorAlertas},
+    banco,
+    modelos::{
+        AlertaResposta, AlertsResponse, AmostraHistoricoResponse, AppState, HealthResponse,
+        HistoryResponse, Metricas,
+    },
+};
 
 /// Hosts permitidos (segurança: só aceita requisições do próprio localhost)
 const HOST_PERMITIDO_1: &str = "127.0.0.1:7878";
 const HOST_PERMITIDO_2: &str = "localhost:7878";
 
 /// Valida o cabeçalho `Host` da requisição.
-/// Só aceita 127.0.0.1:7878 ou localhost:7878.
 fn host_valido(headers: &HeaderMap) -> bool {
     if let Some(host) = headers.get("host").and_then(|h| h.to_str().ok()) {
         return host == HOST_PERMITIDO_1 || host == HOST_PERMITIDO_2;
@@ -27,15 +34,38 @@ fn host_valido(headers: &HeaderMap) -> bool {
     false
 }
 
-/// Estado compartilhado do roteador (inclui o receiver do canal de metricas).
+/// Limite de minutos para /api/history (conforme especificado: 1 a 10080).
+const MINUTOS_MIN: i64 = 1;
+const MINUTOS_MAX: i64 = 10080;
+const MINUTOS_PADRAO: i64 = 60;
+
+/// Parametros de consulta para /api/history.
+#[derive(Deserialize)]
+pub struct HistoryParams {
+    pub minutos: Option<String>,
+}
+
+/// Estado compartilhado do roteador.
 pub struct ApiState {
     pub app: Arc<RwLock<AppState>>,
     pub metrica_rx: watch::Receiver<Metricas>,
+    pub banco: Arc<tokio::sync::Mutex<rusqlite::Connection>>,
+    pub gerenciador_alertas: Arc<tokio::sync::Mutex<GerenciadorAlertas>>,
 }
 
 impl ApiState {
-    pub fn new(app: Arc<RwLock<AppState>>, metrica_rx: watch::Receiver<Metricas>) -> Self {
-        Self { app, metrica_rx }
+    pub fn new(
+        app: Arc<RwLock<AppState>>,
+        metrica_rx: watch::Receiver<Metricas>,
+        banco: rusqlite::Connection,
+        gerenciador_alertas: GerenciadorAlertas,
+    ) -> Self {
+        Self {
+            app,
+            metrica_rx,
+            banco: Arc::new(tokio::sync::Mutex::new(banco)),
+            gerenciador_alertas: Arc::new(tokio::sync::Mutex::new(gerenciador_alertas)),
+        }
     }
 }
 
@@ -45,12 +75,13 @@ pub fn router(state: Arc<ApiState>) -> Router {
         .route("/api/health", get(health))
         .route("/api/metrics", get(metrics))
         .route("/api/processes", get(processes))
+        .route("/api/history", get(history))
+        .route("/api/alerts", get(alerts))
         .route("/api/stream", get(stream))
         .with_state(state)
 }
 
 /// Rota GET /api/health
-/// Retorna versão, tempo ligado e hora da última coleta.
 async fn health(
     State(state): State<Arc<ApiState>>,
     headers: HeaderMap,
@@ -63,16 +94,14 @@ async fn health(
     }
 
     let s = state.app.read().await;
-    let resposta = HealthResponse {
+    Ok(Json(HealthResponse {
         versao: s.versao.clone(),
         tempo_ligado_segundos: s.inicio.elapsed().as_secs(),
         ultima_coleta: s.ultima_coleta,
-    };
-    Ok(Json(resposta))
+    }))
 }
 
 /// Rota GET /api/metrics
-/// Retorna a última amostra coletada.
 async fn metrics(
     State(state): State<Arc<ApiState>>,
     headers: HeaderMap,
@@ -83,17 +112,56 @@ async fn metrics(
             Json(json!({ "erro": "Host inválido" })),
         ));
     }
-
-    let ultima = state.metrica_rx.borrow().clone();
-    Ok(Json(ultima))
+    Ok(Json(state.metrica_rx.borrow().clone()))
 }
 
 /// Rota GET /api/processes
-/// Retorna a lista de processos (PID, nome, usuário, estado, CPU, RAM).
 async fn processes(
     State(state): State<Arc<ApiState>>,
     headers: HeaderMap,
-) -> Result<Json<Vec<MetricaProcesso>>, (StatusCode, Json<serde_json::Value>)> {
+) -> Result<Json<Vec<crate::modelos::MetricaProcesso>>, (StatusCode, Json<serde_json::Value>)> {
+    if !host_valido(&headers) {
+        return Err((
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "erro": "Host inválido" })),
+        ));
+    }
+    Ok(Json(state.metrica_rx.borrow().clone().processos))
+}
+
+/// Valida o parametro `minutos` de /api/history.
+fn validar_minutos(
+    parametro: &Option<String>,
+) -> Result<i64, (StatusCode, Json<serde_json::Value>)> {
+    let minutos = match parametro {
+        Some(s) => match s.parse::<i64>() {
+            Ok(m) => m,
+            Err(_) => {
+                return Err((
+                    StatusCode::BAD_REQUEST,
+                    Json(json!({ "erro": "minutos deve ser um número inteiro entre 1 e 10080" })),
+                ));
+            }
+        },
+        None => MINUTOS_PADRAO,
+    };
+
+    if !(MINUTOS_MIN..=MINUTOS_MAX).contains(&minutos) {
+        return Err((
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "erro": "minutos deve estar entre 1 e 10080" })),
+        ));
+    }
+
+    Ok(minutos)
+}
+
+/// Rota GET /api/history?minutos=N
+async fn history(
+    Query(params): Query<HistoryParams>,
+    State(state): State<Arc<ApiState>>,
+    headers: HeaderMap,
+) -> Result<Json<HistoryResponse>, (StatusCode, Json<serde_json::Value>)> {
     if !host_valido(&headers) {
         return Err((
             StatusCode::BAD_REQUEST,
@@ -101,14 +169,88 @@ async fn processes(
         ));
     }
 
-    let ultima = state.metrica_rx.borrow().clone();
-    Ok(Json(ultima.processos))
+    let minutos = match validar_minutos(&params.minutos) {
+        Ok(m) => m,
+        Err(e) => return Err(e),
+    };
+
+    let banco = state.banco.lock().await;
+    let agora = chrono::Utc::now().timestamp();
+    let amostras = banco::buscar_historico(&banco, minutos, agora).map_err(|e| {
+        (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({ "erro": format!("erro ao buscar histórico: {}", e) })),
+        )
+    })?;
+    drop(banco);
+
+    Ok(Json(HistoryResponse {
+        minutos,
+        agora,
+        amostras: amostras
+            .into_iter()
+            .map(|a| AmostraHistoricoResponse {
+                minuto: a.minuto,
+                cpu: a.cpu,
+                ram_usada: a.ram_usada,
+                swap_usada: a.swap_usada,
+                temp_max: a.temp_max,
+            })
+            .collect(),
+    }))
+}
+
+/// Rota GET /api/alerts
+async fn alerts(
+    State(state): State<Arc<ApiState>>,
+    headers: HeaderMap,
+) -> Result<Json<AlertsResponse>, (StatusCode, Json<serde_json::Value>)> {
+    if !host_valido(&headers) {
+        return Err((
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "erro": "Host inválido" })),
+        ));
+    }
+
+    let banco = state.banco.lock().await;
+    let todos = banco::buscar_alertas(&banco).map_err(|e| {
+        (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({ "erro": format!("erro ao buscar alertas: {}", e) })),
+        )
+    })?;
+    drop(banco);
+
+    let ativos: Vec<AlertaResposta> = todos
+        .iter()
+        .filter(|a| a.fim.is_none())
+        .map(|a| AlertaResposta {
+            id: a.id,
+            tipo: a.tipo.clone(),
+            alvo: a.alvo.clone(),
+            valor: a.valor,
+            inicio: a.inicio,
+            fim: a.fim,
+        })
+        .collect();
+
+    let ultimos: Vec<AlertaResposta> = todos
+        .iter()
+        .take(50)
+        .map(|a| AlertaResposta {
+            id: a.id,
+            tipo: a.tipo.clone(),
+            alvo: a.alvo.clone(),
+            valor: a.valor,
+            inicio: a.inicio,
+            fim: a.fim,
+        })
+        .collect();
+
+    Ok(Json(AlertsResponse { ativos, ultimos }))
 }
 
 /// Rota GET /api/stream
-/// SSE (Server-Sent Events) com eventos `metrics`.
-/// Envia a métrica mais recente assim que o cliente se conecta,
-/// e depois a cada nova amostra publicada no canal watch.
 async fn stream(
     State(state): State<Arc<ApiState>>,
     headers: HeaderMap,
@@ -123,15 +265,48 @@ async fn stream(
 
     info!("Cliente conectou ao SSE /api/stream");
 
-    // Converte o receiver do watch em um stream de eventos SSE.
-    let stream = WatchStream::new(state.metrica_rx.clone()).map(|metrica| {
+    let stream_metricas = WatchStream::new(state.metrica_rx.clone()).map(|metrica| {
         let json = serde_json::to_string(&metrica).unwrap_or_else(|_| "{}".to_string());
         Ok::<_, Infallible>(Event::default().event("metrics").data(json))
     });
 
-    Ok(Sse::new(stream).keep_alive(
+    Ok(Sse::new(stream_metricas).keep_alive(
         axum::response::sse::KeepAlive::new()
             .interval(std::time::Duration::from_secs(15))
             .text("keep-alive"),
     ))
+}
+
+/// Processa uma amostra de metricas: avalia alertas e persiste ações no banco.
+pub async fn processar_alertas(
+    state: Arc<ApiState>,
+    metricas: &Metricas,
+    agora: i64,
+) -> Vec<AcaoAlerta> {
+    let mut gerenciador = state.gerenciador_alertas.lock().await;
+    let acoes = gerenciador.avaliar(metricas, agora);
+    drop(gerenciador);
+
+    let banco = state.banco.lock().await;
+    for acao in &acoes {
+        match acao {
+            AcaoAlerta::Iniciar {
+                tipo,
+                alvo,
+                valor,
+                inicio,
+            } => {
+                if let Err(e) = banco::inserir_alerta(&banco, tipo, alvo, *valor, *inicio) {
+                    warn!("Falha ao inserir alerta no banco: {}", e);
+                }
+            }
+            AcaoAlerta::Encerrar { tipo, alvo, fim } => {
+                if let Err(e) = banco::encerrar_alerta(&banco, tipo, alvo, *fim) {
+                    warn!("Falha ao encerrar alerta no banco: {}", e);
+                }
+            }
+        }
+    }
+    drop(banco);
+    acoes
 }

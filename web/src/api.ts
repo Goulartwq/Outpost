@@ -1,5 +1,7 @@
 import type { Metricas } from './tipos';
 import type { MetricaProcesso } from './tipos';
+import type { HistoryResponse } from './tipos';
+import type { AlertsResponse } from './tipos';
 
 const BASE = '/api';
 
@@ -25,6 +27,22 @@ export async function getProcesses() {
     throw new Error(`Erro ${resposta.status} ao buscar /api/processes`);
   }
   return resposta.json() as Promise<MetricaProcesso[]>;
+}
+
+export async function getHistory(minutos = 60) {
+  const resposta = await fetch(`${BASE}/history?minutos=${minutos}`);
+  if (!resposta.ok) {
+    throw new Error(`Erro ${resposta.status} ao buscar /api/history`);
+  }
+  return resposta.json() as Promise<HistoryResponse>;
+}
+
+export async function getAlerts() {
+  const resposta = await fetch(`${BASE}/alerts`);
+  if (!resposta.ok) {
+    throw new Error(`Erro ${resposta.status} ao buscar /api/alerts`);
+  }
+  return resposta.json() as Promise<AlertsResponse>;
 }
 
 export type MetricaEventHandler = (metricas: Metricas) => void;

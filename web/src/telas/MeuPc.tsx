@@ -1,11 +1,13 @@
-import { useEffect, useState, useRef, useCallback, useMemo } from 'react';
-import { getProcesses, conectarSSE } from '../api';
+import { useEffect, useState, useCallback, useMemo } from 'react';
+import { getProcesses, conectarSSE, getHistory, getAlerts } from '../api';
 import {
   Metricas,
   MetricaProcesso,
   InterfaceRede,
   MetricaDisco,
+  AlertaResposta,
 } from '../tipos';
+import React, { lazy, Suspense } from 'react';
 
 /** Formata bytes em KiB, MiB, GiB (apenas na interface). */
 function formatarBytes(bytes: number): string {
@@ -17,10 +19,13 @@ function formatarBytes(bytes: number): string {
   return `${valor} ${tamanhos[i]}`;
 }
 
-/** Número máximo de amostras para o gráfico de 5 minutos (2s cada = 150). */
+/** Número máximo de amostras para o histórico. */
 const MAX_AMOSTRAS = 150;
 
 type Ordenacao = 'cpu' | 'ram';
+
+// Gráfico carregado dinamicamente (React.lazy) — só abre quando o usuário entra em Meu PC.
+const GraficoCpuRam = lazy(() => import('../componentes/GraficoCpuRam'));
 
 export default function MeuPc() {
   const [metricas, setMetricas] = useState<Metricas | null>(null);
@@ -29,12 +34,14 @@ export default function MeuPc() {
   const [ordenacao, setOrdenacao] = useState<Ordenacao>('cpu');
   const [direcao, setDirecao] = useState<'asc' | 'desc'>('desc');
   const [erro, setErro] = useState<string | null>(null);
-  const fonteRef = useRef<EventSource | null>(null);
-  const historicoRef = useRef<Array<{ cpu: number; ram: number; tempo: string }>>(
+  const [alertas, setAlertas] = useState<AlertaResposta[]>([]);
+  const [historico, setHistorico] = useState<any[]>([]);
+  const fonteRef = React.useRef<EventSource | null>(null);
+  const historicoRef = React.useRef<Array<{ cpu: number; ram: number; tempo: string }>>(
     []
   );
 
-  // Atualiza a lista de processos sob demanda (busca na API REST).
+  // Atualiza a lista de processos sob demanda.
   const carregarProcessos = useCallback(async () => {
     try {
       const lista = await getProcesses();
@@ -48,6 +55,33 @@ export default function MeuPc() {
     carregarProcessos();
   }, [carregarProcessos]);
 
+  // Carrega histórico (últimos 60 minutos) e alertas ao montar.
+  useEffect(() => {
+    let cancelado = false;
+    async function carregarDados() {
+      try {
+        const h = await getHistory(60);
+        if (!cancelado) {
+          setHistorico(h.amostras);
+        }
+      } catch (e) {
+        console.error('Erro ao carregar histórico:', e);
+      }
+      try {
+        const a = await getAlerts();
+        if (!cancelado) {
+          setAlertas(a.ativos);
+        }
+      } catch (e) {
+        console.error('Erro ao carregar alertas:', e);
+      }
+    }
+    carregarDados();
+    return () => {
+      cancelado = true;
+    };
+  }, []);
+
   // Conecta ao SSE para receber métricas em tempo real.
   useEffect(() => {
     let cancelado = false;
@@ -57,7 +91,7 @@ export default function MeuPc() {
         setMetricas(m);
         setErro(null);
 
-        // Acumula historico para o gráfico (CPU e RAM percentuais).
+        // Acumula histórico para o gráfico.
         const ramPct = m.ram.total > 0 ? (m.ram.usado / m.ram.total) * 100 : 0;
         const ponto = {
           cpu: m.cpu.total,
@@ -92,7 +126,7 @@ export default function MeuPc() {
     fonteRef.current = fonte;
   }, []);
 
-  /** Filtra processos pelo termo de busca (nome ou usuário). */
+  /** Filtra processos pelo termo de busca. */
   const processosFiltrados = useMemo(() => {
     const termo = termoBusca.toLowerCase();
     return processos.filter(
@@ -141,7 +175,7 @@ export default function MeuPc() {
         )}
       </section>
 
-      {/* CPU e RAM cards */}
+      {/* Cartões de métrica */}
       {metricas && (
         <section className="grade-metricas">
           <section className="cartao metrica cpu">
@@ -199,6 +233,14 @@ export default function MeuPc() {
         </section>
       )}
 
+      {/* Histórico / Gráfico (carregado via React.lazy) */}
+      <section className="cartao">
+        <h2>Histórico (últimos 60 minutos)</h2>
+        <Suspense fallback={<p className="vazio">Carregando gráfico...</p>}>
+          <GraficoCpuRam amostras={historico} />
+        </Suspense>
+      </section>
+
       {/* Rede */}
       {metricas && metricas.rede.length > 0 && (
         <section className="cartao">
@@ -235,6 +277,21 @@ export default function MeuPc() {
               );
             })}
           </div>
+        </section>
+      )}
+
+      {/* Alertas ativos */}
+      {alertas.length > 0 && (
+        <section className="cartao alertas">
+          <h2>Alertas Ativos</h2>
+          <ul className="lista-alertas">
+            {alertas.map((a) => (
+              <li key={a.id} className="alerta-item">
+                <strong>{a.tipo}</strong> ({a.alvo}): {a.valor.toFixed(1)} — desde{' '}
+                {new Date(a.inicio * 1000).toLocaleString('pt-BR')}
+              </li>
+            ))}
+          </ul>
         </section>
       )}
 
@@ -312,9 +369,6 @@ export default function MeuPc() {
           </tbody>
         </table>
       </section>
-
-      {/* Gráfico CPU/RAM (carregado via React.lazy - etapa 4) */}
-      {/* O gráfico será carregado dinamicamente na etapa 4 */}
     </main>
   );
 }

@@ -54,3 +54,31 @@ export interface Metricas {
   processos: MetricaProcesso[];
   temperaturas: number[] | null;
 }
+
+export interface AmostraHistoricoResponse {
+  minuto: number;
+  cpu: number;
+  ram_usada: number;
+  swap_usada: number;
+  temp_max: number | null;
+}
+
+export interface HistoryResponse {
+  minutos: number;
+  agora: number;
+  amostras: AmostraHistoricoResponse[];
+}
+
+export interface AlertaResposta {
+  id: number;
+  tipo: string;
+  alvo: string;
+  valor: number;
+  inicio: number;
+  fim: number | null;
+}
+
+export interface AlertsResponse {
+  ativos: AlertaResposta[];
+  ultimos: AlertaResposta[];
+}

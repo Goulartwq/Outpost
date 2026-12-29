@@ -86,3 +86,37 @@ pub struct Metricas {
     pub processos: Vec<MetricaProcesso>,
     pub temperaturas: Option<Vec<f32>>,
 }
+
+/// Resposta da rota GET /api/history?minutos=N
+#[derive(Serialize, Clone, Debug)]
+pub struct HistoryResponse {
+    pub minutos: i64,
+    pub agora: i64,
+    pub amostras: Vec<AmostraHistoricoResponse>,
+}
+
+#[derive(Serialize, Clone, Debug)]
+pub struct AmostraHistoricoResponse {
+    pub minuto: i64,
+    pub cpu: f64,
+    pub ram_usada: i64,
+    pub swap_usada: i64,
+    pub temp_max: Option<f64>,
+}
+
+/// Resposta da rota GET /api/alerts
+#[derive(Serialize, Clone, Debug)]
+pub struct AlertsResponse {
+    pub ativos: Vec<AlertaResposta>,
+    pub ultimos: Vec<AlertaResposta>,
+}
+
+#[derive(Serialize, Clone, Debug)]
+pub struct AlertaResposta {
+    pub id: i64,
+    pub tipo: String,
+    pub alvo: String,
+    pub valor: f64,
+    pub inicio: i64,
+    pub fim: Option<i64>,
+}

@@ -6,30 +6,36 @@ use tokio::sync::{RwLock, watch};
 use tracing::{Level, info};
 use tracing_subscriber::FmtSubscriber;
 
-use api::router;
+use alertas::GerenciadorAlertas;
+use api::{ApiState, processar_alertas, router};
+use banco::{CAMINHO_BANCO, abrir_banco};
 use coletor::executar_coletor;
 use modelos::AppState;
 
+mod alertas;
 mod api;
+mod banco;
 mod coletor;
 mod modelos;
 
 const VERSION: &str = "0.1.0";
 
+/// Intervalo entre gravações de historico (60 segundos = 1 minuto).
+const INTERVALO_HISTORICO_SEGUNDOS: u64 = 60;
+
 #[tokio::main]
 async fn main() -> Result<()> {
-    // Inicializa o sistema de logs (tracing) para enxergar o que o servidor faz
+    // Inicializa o sistema de logs (tracing).
     let subscriber = FmtSubscriber::builder()
         .with_max_level(Level::INFO)
         .finish();
     tracing::subscriber::set_global_default(subscriber)
         .expect("não foi possível definir o subscriber de tracing");
 
-    // Estado compartilhado da aplicação (versão, tempo ligado, última coleta)
+    // Estado compartilhado da aplicação.
     let app_state = Arc::new(RwLock::new(AppState::new(VERSION.to_string())));
 
     // Canal watch para publicar métricas coletadas.
-    // O coletor escreve (sender), as rotas HTTP leem (receiver).
     let (metrica_tx, metrica_rx) = watch::channel::<modelos::Metricas>(modelos::Metricas {
         coletado_em: chrono::Utc::now(),
         cpu: modelos::MetricaCpu {
@@ -45,25 +51,97 @@ async fn main() -> Result<()> {
         temperaturas: None,
     });
 
-    // Inicia a tarefa única de coleta em background.
-    // Ela publica o resultado no canal watch a cada 2 segundos.
-    let coletor_handle = tokio::spawn(executar_coletor(metrica_tx));
+    // Abre o banco de dados SQLite.
+    let banco = abrir_banco(CAMINHO_BANCO)?;
 
-    // Estado da API (app state + receiver de metricas)
-    let api_state = Arc::new(api::ApiState::new(app_state.clone(), metrica_rx));
+    // Carrega alertas ativos já existentes no banco (evita duplicar ao reiniciar).
+    let alertas_ativos = banco::carregar_alertas_ativos(&banco)?;
+    info!(
+        "{} alerta(s) ativo(s) carregado(s) do banco",
+        alertas_ativos.len()
+    );
 
-    // Monta o roteador com as rotas da API
+    // Gerenciador de alertas (estado em memória).
+    let gerenciador_alertas = GerenciadorAlertas::novo();
+
+    // Estado da API (app + receiver de metricas + banco + gerenciador de alertas).
+    let api_state = Arc::new(ApiState::new(
+        app_state.clone(),
+        metrica_rx,
+        banco,
+        gerenciador_alertas,
+    ));
+
+    // --- Tarefa 1: coleta de metricas (publica no canal watch a cada 2s) ---
+    let coletor_handle = tokio::spawn(executar_coletor(metrica_tx.clone()));
+
+    // --- Tarefa 2: grava historico a cada minuto e limpa >7 dias ---
+    let api_state_historico = api_state.clone();
+    let historico_handle = tokio::spawn(async move {
+        let mut contador = 0u64;
+        loop {
+            tokio::time::sleep(std::time::Duration::from_secs(INTERVALO_COLETA_SEGUNDOS)).await;
+            contador += 1;
+
+            // A cada 60 segundos grava uma amostra de historico.
+            if contador * INTERVALO_COLETA_SEGUNDOS >= INTERVALO_HISTORICO_SEGUNDOS {
+                contador = 0;
+                let metricas = api_state_historico.metrica_rx.borrow().clone();
+                let agora = chrono::Utc::now().timestamp();
+                let minuto = agora - (agora % 60); // arredonda para o minuto atual
+
+                let banco = api_state_historico.banco.lock().await;
+                let _ = banco::inserir_historico(
+                    &banco,
+                    minuto,
+                    metricas.cpu.total as f64,
+                    metricas.ram.usado as i64,
+                    metricas.swap.usado as i64,
+                    metricas.temperaturas.as_ref().and_then(|t| {
+                        t.iter()
+                            .fold(None::<f32>, |acc, &t| Some(acc.map_or(t, |a| a.max(t))))
+                            .map(|t| t as f64)
+                    }),
+                );
+                let _ = banco::limpar_historico_antigo(&banco, agora);
+                drop(banco);
+
+                info!(
+                    "Historico gravado: minuto={} cpu={:.1} ram_usada={}",
+                    minuto, metricas.cpu.total, metricas.ram.usado
+                );
+            }
+        }
+    });
+
+    // --- Tarefa 3: avalia alertas a cada coleta (a cada 2s) ---
+    let api_state_alertas = api_state.clone();
+    let alertas_handle = tokio::spawn(async move {
+        loop {
+            tokio::time::sleep(std::time::Duration::from_secs(INTERVALO_COLETA_SEGUNDOS)).await;
+            let metricas = api_state_alertas.metrica_rx.borrow().clone();
+            let agora = chrono::Utc::now().timestamp();
+            processar_alertas(api_state_alertas.clone(), &metricas, agora).await;
+        }
+    });
+
+    // Monta o roteador com as rotas da API.
     let app = router(api_state);
 
-    // Endereço: apenas localhost, porta 7878 (conforme especificação de segurança)
+    // Endereço: apenas localhost, porta 7878 (conforme especificação de segurança).
     let addr = SocketAddr::from(([127, 0, 0, 1], 7878));
     info!("Polaris backend escutando em http://{}", addr);
 
     let listener = tokio::net::TcpListener::bind(addr).await?;
     serve(listener, app).await?;
 
-    // Se o servidor parar, aguarda o coletor terminar
+    // Se o servidor parar, aguarda as tarefas terminarem.
     coletor_handle.await?;
+    let _ = historico_handle.await?;
+    let _ = alertas_handle.await?;
 
     Ok(())
 }
+
+/// Intervalo entre coleta de CPU, RAM e swap (2 segundos).
+const INTERVALO_COLETA_SEGUNDOS: u64 = 2;
