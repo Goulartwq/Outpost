@@ -1,5 +1,5 @@
 use chrono::{DateTime, Utc};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::time::Instant;
 
 /// Estado compartilhado da aplicação.
@@ -167,4 +167,52 @@ pub struct AlertaResposta {
     pub valor: f64,
     pub inicio: i64,
     pub fim: Option<i64>,
+}
+
+/// Resposta de GET /api/proxy/saida.
+#[derive(Serialize, Clone, Debug)]
+pub struct ProxySaidaResponse {
+    pub ativo: bool,
+    /// Se o Outpost gerencia este proxy (so esses podem ser ligados/desligados).
+    pub gerenciado_pelo_outpost: bool,
+}
+
+/// Corpo para ligar/desligar proxy de saida (exige confirmacao).
+#[derive(Deserialize)]
+pub struct ProxySaidaAcao {
+    pub confirmar: bool,
+}
+
+/// Informacao de um arquivo de backup.
+#[derive(Serialize, Clone, Debug)]
+pub struct BackupInfo {
+    pub nome: String,
+    pub tamanho_bytes: u64,
+    pub criado_em: i64,
+}
+
+/// Resposta de GET /api/backup.
+#[derive(Serialize, Clone, Debug)]
+pub struct BackupListResponse {
+    pub backups: Vec<BackupInfo>,
+}
+
+/// Corpo para criar backup (pede senha na hora, nao salva).
+#[derive(Deserialize)]
+pub struct BackupCriar {
+    pub senha: String,
+}
+
+/// Resposta de POST /api/backup.
+#[derive(Serialize, Clone, Debug)]
+pub struct BackupCriarResponse {
+    pub arquivo: String,
+    pub aviso: String,
+}
+
+/// Resposta de DELETE /api/backup/:arquivo.
+#[derive(Serialize, Clone, Debug)]
+pub struct BackupDeletarResponse {
+    pub arquivo: String,
+    pub deletado: bool,
 }

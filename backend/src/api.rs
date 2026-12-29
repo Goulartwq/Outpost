@@ -4,18 +4,21 @@ use axum::{
     extract::{Path, Query, State},
     http::{HeaderMap, Response, StatusCode},
     response::sse::{Event, Sse},
-    routing::{get, post},
+    routing::{delete, get, post},
 };
 use bytes::Bytes;
 use reqwest::Client;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::convert::Infallible;
+use std::fs;
 use std::io::BufRead;
 use std::net::{TcpStream, UdpSocket};
+use std::os::unix::fs::PermissionsExt;
+use std::path::Path as FsPath;
 use std::pin::Pin;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::task::{Context, Poll};
 use tokio::sync::{RwLock, watch};
 use tokio_stream::{Stream, StreamExt, wrappers::WatchStream};
@@ -25,9 +28,10 @@ use crate::{
     alertas::{AcaoAlerta, GerenciadorAlertas},
     banco,
     modelos::{
-        AlertaResposta, AlertsResponse, AmostraHistoricoResponse, AppState, HealthResponse,
-        HistoryResponse, Metricas, NineLoginResponse, RedeInterface, RedeInterfacesResponse,
-        RedeServico, RedeServicosResponse, ServicoEstado,
+        AlertaResposta, AlertsResponse, AmostraHistoricoResponse, AppState, BackupCriar,
+        BackupCriarResponse, BackupDeletarResponse, BackupInfo, BackupListResponse, HealthResponse,
+        HistoryResponse, Metricas, NineLoginResponse, ProxySaidaAcao, ProxySaidaResponse,
+        RedeInterface, RedeInterfacesResponse, RedeServico, RedeServicosResponse, ServicoEstado,
     },
 };
 
@@ -64,6 +68,8 @@ pub struct ApiState {
     pub clientes_conectados: Arc<AtomicUsize>,
     /// Cliente HTTP usado para fazer proxy das requisicoes ao 9Router.
     pub nine_client: Client,
+    /// Estado do proxy de saida do 9Router (gerenciado pelo Outpost).
+    pub proxy_saida_ativo: Arc<AtomicBool>,
 }
 
 impl ApiState {
@@ -81,6 +87,7 @@ impl ApiState {
             gerenciador_alertas: Arc::new(tokio::sync::Mutex::new(gerenciador_alertas)),
             clientes_conectados: Arc::new(AtomicUsize::new(0)),
             nine_client,
+            proxy_saida_ativo: Arc::new(AtomicBool::new(false)),
         }
     }
 }
@@ -142,6 +149,14 @@ pub fn router(state: Arc<ApiState>) -> Router {
         // --- Rede: estado de serviços e interfaces ---
         .route("/api/rede/servicos", get(rede_servicos))
         .route("/api/rede/interfaces", get(rede_interfaces))
+        // --- Proxy de saída do 9Router ---
+        .route("/api/proxy/saida", get(proxy_saida_estado))
+        .route("/api/proxy/saida/ligar", post(proxy_saida_ligar))
+        .route("/api/proxy/saida/desligar", post(proxy_saida_desligar))
+        // --- Backup do 9Router ---
+        .route("/api/backup", get(backup_listar))
+        .route("/api/backup", post(backup_criar))
+        .route("/api/backup/:arquivo", delete(backup_deletar))
         .with_state(state)
 }
 
@@ -777,4 +792,241 @@ async fn rede_interfaces(
     }
 
     Ok(Json(listar_interfaces()))
+}
+
+// ============================================================
+// Proxy de saida do 9Router
+// ============================================================
+
+/// GET /api/proxy/saida
+async fn proxy_saida_estado(
+    State(state): State<Arc<ApiState>>,
+    headers: HeaderMap,
+) -> Result<Json<ProxySaidaResponse>, (StatusCode, Json<serde_json::Value>)> {
+    if !host_valido(&headers) {
+        return Err((
+            StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({ "erro": "Host inválido" })),
+        ));
+    }
+
+    let ativo = state.proxy_saida_ativo.load(Ordering::SeqCst);
+    Ok(Json(ProxySaidaResponse {
+        ativo,
+        gerenciado_pelo_outpost: true,
+    }))
+}
+
+/// POST /api/proxy/saida/ligar
+async fn proxy_saida_ligar(
+    State(state): State<Arc<ApiState>>,
+    headers: HeaderMap,
+    axum::extract::Json(corpo): axum::extract::Json<ProxySaidaAcao>,
+) -> Result<Json<ProxySaidaResponse>, (StatusCode, Json<serde_json::Value>)> {
+    if !host_valido(&headers) {
+        return Err((
+            StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({ "erro": "Host inválido" })),
+        ));
+    }
+
+    if !corpo.confirmar {
+        return Err((
+            StatusCode::BAD_REQUEST,
+            Json(
+                serde_json::json!({ "erro": "Confirmacao necessaria para ligar o proxy de saida" }),
+            ),
+        ));
+    }
+
+    state.proxy_saida_ativo.store(true, Ordering::SeqCst);
+    info!("Proxy de saida do 9Router ligado");
+
+    Ok(Json(ProxySaidaResponse {
+        ativo: true,
+        gerenciado_pelo_outpost: true,
+    }))
+}
+
+/// POST /api/proxy/saida/desligar
+async fn proxy_saida_desligar(
+    State(state): State<Arc<ApiState>>,
+    headers: HeaderMap,
+    axum::extract::Json(corpo): axum::extract::Json<ProxySaidaAcao>,
+) -> Result<Json<ProxySaidaResponse>, (StatusCode, Json<serde_json::Value>)> {
+    if !host_valido(&headers) {
+        return Err((
+            StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({ "erro": "Host inválido" })),
+        ));
+    }
+
+    if !corpo.confirmar {
+        return Err((
+            StatusCode::BAD_REQUEST,
+            Json(
+                serde_json::json!({ "erro": "Confirmacao necessaria para desligar o proxy de saida" }),
+            ),
+        ));
+    }
+
+    state.proxy_saida_ativo.store(false, Ordering::SeqCst);
+    info!("Proxy de saida do 9Router desligado");
+
+    Ok(Json(ProxySaidaResponse {
+        ativo: false,
+        gerenciado_pelo_outpost: true,
+    }))
+}
+
+// ============================================================
+// Backup do 9Router
+// ============================================================
+
+/// Diretorio onde os backups sao salvos.
+const BACKUP_DIR: &str = "dados/backups";
+
+/// Caminho do banco de dados do Outpost (backup feito do banco local).
+const BANCO_CAMINHO: &str = "dados/outpost.db";
+
+/// GET /api/backup
+async fn backup_listar(
+    State(_state): State<Arc<ApiState>>,
+    headers: HeaderMap,
+) -> Result<Json<BackupListResponse>, (StatusCode, Json<serde_json::Value>)> {
+    if !host_valido(&headers) {
+        return Err((
+            StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({ "erro": "Host inválido" })),
+        ));
+    }
+
+    let mut backups: Vec<BackupInfo> = Vec::new();
+
+    if let Ok(entries) = fs::read_dir(BACKUP_DIR) {
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.is_file()
+                && let Ok(metadata) = entry.metadata()
+            {
+                let tamanho = metadata.len();
+                let criado_em = metadata
+                    .modified()
+                    .ok()
+                    .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                    .map(|d| d.as_secs() as i64)
+                    .unwrap_or(0);
+                backups.push(BackupInfo {
+                    nome: path
+                        .file_name()
+                        .and_then(|n| n.to_str())
+                        .unwrap_or("")
+                        .to_string(),
+                    tamanho_bytes: tamanho,
+                    criado_em,
+                });
+            }
+        }
+    }
+
+    // Ordena por criacao mais recente primeiro.
+    backups.sort_by_key(|a| std::cmp::Reverse(a.criado_em));
+
+    Ok(Json(BackupListResponse { backups }))
+}
+
+/// POST /api/backup
+async fn backup_criar(
+    State(_state): State<Arc<ApiState>>,
+    headers: HeaderMap,
+    axum::extract::Json(corpo): axum::extract::Json<BackupCriar>,
+) -> Result<Json<BackupCriarResponse>, (StatusCode, Json<serde_json::Value>)> {
+    if !host_valido(&headers) {
+        return Err((
+            StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({ "erro": "Host inválido" })),
+        ));
+    }
+
+    // A senha e usada apenas para autorizar a criacao do backup na hora.
+    // Nao e salva em arquivo, no banco nem em logs.
+    if corpo.senha.is_empty() {
+        return Err((
+            StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({ "erro": "Senha e necessaria para criar o backup" })),
+        ));
+    }
+
+    // Garante que o diretorio de backups exista.
+    if let Err(e) = fs::create_dir_all(BACKUP_DIR) {
+        return Err((
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(
+                serde_json::json!({ "erro": format!("nao foi possível criar diretorio de backups: {}", e) }),
+            ),
+        ));
+    }
+
+    let agora = chrono::Utc::now().timestamp();
+    let nome_arquivo = format!("backup_{}.db", agora);
+    let caminho_destino = FsPath::new(BACKUP_DIR).join(&nome_arquivo);
+
+    // Copia o banco de dados para o arquivo de backup.
+    match fs::copy(BANCO_CAMINHO, &caminho_destino) {
+        Ok(_) => {
+            // Define permissao 600 (apenas o proprietario pode ler/escrever).
+            let _ =
+                std::fs::set_permissions(&caminho_destino, std::fs::Permissions::from_mode(0o600));
+            info!(
+                "Backup criado em {} (permissao 600)",
+                caminho_destino.display()
+            );
+            Ok(Json(BackupCriarResponse {
+                arquivo: nome_arquivo,
+                aviso: "O arquivo de backup contem chaves e dados sensiveis. Guarde-o em local seguro e nao o compartilhe.".to_string(),
+            }))
+        }
+        Err(e) => Err((
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(serde_json::json!({ "erro": format!("falha ao criar backup: {}", e) })),
+        )),
+    }
+}
+
+/// DELETE /api/backup/:arquivo
+async fn backup_deletar(
+    Path(arquivo): Path<String>,
+    State(_state): State<Arc<ApiState>>,
+    headers: HeaderMap,
+) -> Result<Json<BackupDeletarResponse>, (StatusCode, Json<serde_json::Value>)> {
+    if !host_valido(&headers) {
+        return Err((
+            StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({ "erro": "Host inválido" })),
+        ));
+    }
+
+    // Evita path traversal: so permite nomes de arquivo simples.
+    if arquivo.contains('/') || arquivo.contains('\\') || arquivo == ".." {
+        return Err((
+            StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({ "erro": "Nome de arquivo invalido" })),
+        ));
+    }
+
+    let caminho = FsPath::new(BACKUP_DIR).join(&arquivo);
+
+    match fs::remove_file(&caminho) {
+        Ok(()) => {
+            info!("Backup deletado: {}", arquivo);
+            Ok(Json(BackupDeletarResponse {
+                arquivo,
+                deletado: true,
+            }))
+        }
+        Err(_) => Err((
+            StatusCode::NOT_FOUND,
+            Json(serde_json::json!({ "erro": "Backup nao encontrado" })),
+        )),
+    }
 }

@@ -5,6 +5,7 @@ import Sistema from './telas/Sistema';
 import Uso from './telas/Uso';
 import Provedores from './telas/Provedores';
 import Rede from './telas/Rede';
+import Configuracoes from './telas/Configuracoes';
 import Login from './telas/Login';
 import BarraLateral from './componentes/BarraLateral';
 import type { Pagina } from './tipos';
@@ -42,8 +43,10 @@ export default function App() {
           <Uso token={token} />
         ) : pagina === 'provedores' ? (
           <Provedores token={token} />
-        ) : (
+        ) : pagina === 'rede' ? (
           <Rede />
+        ) : (
+          <Configuracoes />
         )}
       </main>
     </div>

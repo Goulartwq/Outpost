@@ -8,6 +8,7 @@ import {
   Banknote,
   Server,
   Network,
+  Settings,
 } from 'lucide-react';
 import { useMenuState } from '../hooks/useMenuState';
 import ItemMenu from './ItemMenu';
@@ -25,6 +26,11 @@ const ITENS_MENU_BASE = [
 const ITENS_MENU_IA = [
   { label: 'Uso', id: 'uso' as Pagina, Icon: Banknote },
   { label: 'Provedores', id: 'provedores' as Pagina, Icon: Server },
+] as const;
+
+/** Itens do rodapé (sempre visíveis quando autenticado). */
+const ITENS_MENU_RODA_PE = [
+  { label: 'Configurações', id: 'configuracoes' as Pagina, Icon: Settings },
 ] as const;
 
 export default function BarraLateral({
@@ -67,16 +73,32 @@ export default function BarraLateral({
         ))}
       </nav>
 
-      {/* Botão de sair (só quando autenticado) */}
+      {/* Itens do rodapé (só quando autenticado) */}
       {autenticado && (
-        <button
-          className="item-menu"
-          onClick={onLogout}
-          title="Sair do 9Router"
-        >
-          <span className="icone-menu"><LogOut size={20} /></span>
-          {!aberta && <span className="texto-menu">Sair</span>}
-        </button>
+        <>
+          <nav className="menu-lista" style={{ marginTop: 'auto' }}>
+            {ITENS_MENU_RODA_PE.map((item) => (
+              <ItemMenu
+                key={item.id}
+                Icon={item.Icon}
+                label={item.label}
+                ativo={paginaAtual === item.id}
+                recolhida={!aberta}
+                onClick={() => onNavegar(item.id)}
+              />
+            ))}
+          </nav>
+
+          {/* Botão de sair */}
+          <button
+            className="item-menu"
+            onClick={onLogout}
+            title="Sair do 9Router"
+          >
+            <span className="icone-menu"><LogOut size={20} /></span>
+            {!aberta && <span className="texto-menu">Sair</span>}
+          </button>
+        </>
       )}
     </aside>
   );

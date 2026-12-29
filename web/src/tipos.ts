@@ -145,7 +145,7 @@ export interface Sessao {
 
 /* ========== Navegação ========== */
 
-export type Pagina = 'inicio' | 'meupc' | 'sistema' | 'uso' | 'provedores' | 'rede';
+export type Pagina = 'inicio' | 'meupc' | 'sistema' | 'uso' | 'provedores' | 'rede' | 'configuracoes';
 
 /* ========== Rede ========== */
 
@@ -174,4 +174,41 @@ export interface RedeInterface {
 export interface RedeInterfacesResponse {
   interfaces: RedeInterface[];
   ip_principal: string | null;
+}
+
+/* ========== Proxy de saída ========== */
+
+export interface ProxySaidaResponse {
+  ativo: boolean;
+  gerenciado_pelo_outpost: boolean;
+}
+
+export interface ProxySaidaAcao {
+  confirmar: boolean;
+}
+
+/* ========== Backup ========== */
+
+export interface BackupInfo {
+  nome: string;
+  tamanho_bytes: number;
+  criado_em: number;
+}
+
+export interface BackupListResponse {
+  backups: BackupInfo[];
+}
+
+export interface BackupCriar {
+  senha: string;
+}
+
+export interface BackupCriarResponse {
+  arquivo: string;
+  aviso: string;
+}
+
+export interface BackupDeletarResponse {
+  arquivo: string;
+  deletado: boolean;
 }

@@ -3,9 +3,13 @@ import type { MetricaProcesso } from './tipos';
 import type { HistoryResponse } from './tipos';
 import type {
   AlertsResponse,
+  BackupCriarResponse,
+  BackupDeletarResponse,
+  BackupListResponse,
   NineLoginResponse,
   Provedor,
   ProvedorUso,
+  ProxySaidaResponse,
   RedeInterfacesResponse,
   RedeServicosResponse,
   Sessao,
@@ -156,6 +160,60 @@ export async function getRedeInterfaces() {
   const r = await fetch(`${BASE}/rede/interfaces`);
   if (!r.ok) throw new Error(`Interfaces de rede falhou: ${r.status}`);
   return r.json() as Promise<RedeInterfacesResponse>;
+}
+
+/* ========== Proxy de saída (via backend em /api/proxy/*) ========== */
+
+export async function getProxySaida() {
+  const r = await fetch(`${BASE}/proxy/saida`);
+  if (!r.ok) throw new Error(`Proxy de saída falhou: ${r.status}`);
+  return r.json() as Promise<ProxySaidaResponse>;
+}
+
+export async function ligarProxySaida(confirmar: boolean) {
+  const r = await fetch(`${BASE}/proxy/saida/ligar`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ confirmar }),
+  });
+  if (!r.ok) throw new Error(`Ligar proxy de saída falhou: ${r.status}`);
+  return r.json() as Promise<ProxySaidaResponse>;
+}
+
+export async function desligarProxySaida(confirmar: boolean) {
+  const r = await fetch(`${BASE}/proxy/saida/desligar`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ confirmar }),
+  });
+  if (!r.ok) throw new Error(`Desligar proxy de saída falhou: ${r.status}`);
+  return r.json() as Promise<ProxySaidaResponse>;
+}
+
+/* ========== Backup (via backend em /api/backup/*) ========== */
+
+export async function listarBackups() {
+  const r = await fetch(`${BASE}/backup`);
+  if (!r.ok) throw new Error(`Listar backups falhou: ${r.status}`);
+  return r.json() as Promise<BackupListResponse>;
+}
+
+export async function criarBackup(senha: string) {
+  const r = await fetch(`${BASE}/backup`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ senha }),
+  });
+  if (!r.ok) throw new Error(`Criar backup falhou: ${r.status}`);
+  return r.json() as Promise<BackupCriarResponse>;
+}
+
+export async function deletarBackup(arquivo: string) {
+  const r = await fetch(`${BASE}/backup/${encodeURIComponent(arquivo)}`, {
+    method: 'DELETE',
+  });
+  if (!r.ok) throw new Error(`Deletar backup falhou: ${r.status}`);
+  return r.json() as Promise<BackupDeletarResponse>;
 }
 
 export type MetricaEventHandler = (metricas: Metricas) => void;
