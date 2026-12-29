@@ -120,3 +120,80 @@ dd {
   text-align: center;
   padding: 2rem 0;
 }
+
+/* --- Etapa 2: cartões de métrica --- */
+.grade-metricas {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 1rem;
+  margin-top: 1rem;
+}
+
+.cartao.metrica {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.valor-grande {
+  font-size: 1.75rem;
+  font-weight: 700;
+  color: var(--destaque);
+}
+
+.detalhe {
+  font-size: 0.875rem;
+  color: var(--texto-suave);
+  margin-top: 0.25rem;
+}
+
+/* CPU por núcleo */
+.cartao.cpu .valor-grande {
+  color: var(--texto);
+}
+
+.nucleos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+
+.nucleo {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.5rem 0.75rem;
+  background-color: var(--fundo);
+  border: 1px solid var(--borda);
+  border-radius: 8px;
+  font-size: 0.8rem;
+}
+
+.rotulo-nucleo {
+  color: var(--texto-suave);
+  font-weight: 600;
+}
+
+.uso-nucleo {
+  font-weight: 700;
+  color: var(--destaque);
+}
+
+/* Botão reconectar */
+.botao {
+  margin-top: 0.75rem;
+  padding: 0.5rem 1rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--texto);
+  background-color: var(--fundo-cartao);
+  border: 1px solid var(--borda);
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.botao:hover {
+  background-color: var(--fundo);
+}
