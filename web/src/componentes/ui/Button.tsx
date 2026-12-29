@@ -4,7 +4,7 @@ type ButtonVariante = 'default' | 'primary' | 'danger' | 'icon';
 type ButtonTamanho = 'pequeno' | 'medio' | 'grande';
 
 interface ButtonProps {
-  filhos?: ReactNode;
+  children?: ReactNode;
   variante?: ButtonVariante;
   tamanho?: ButtonTamanho;
   desabilitado?: boolean;
@@ -16,7 +16,7 @@ interface ButtonProps {
 }
 
 export default function Button({
-  filhos,
+  children,
   variante = 'default',
   tamanho = 'medio',
   desabilitado = false,
@@ -47,7 +47,7 @@ export default function Button({
       className={`btn ${variante} ${tamanho} ${classe ?? ''}`}
     >
       {icone && <span className="icone-botao">{icone}</span>}
-      {filhos}
+      {children}
     </button>
   );
 }

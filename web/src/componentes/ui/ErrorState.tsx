@@ -5,6 +5,7 @@ interface ErrorStateProps {
   detalhe?: string;
   onTentarNovamente?: () => void;
   classe?: string;
+  children?: ReactNode;
 }
 
 export default function ErrorState({
@@ -12,6 +13,7 @@ export default function ErrorState({
   detalhe,
   onTentarNovamente,
   classe,
+  children,
 }: ErrorStateProps) {
   return (
     <div
@@ -21,6 +23,7 @@ export default function ErrorState({
     >
       <p className="mensagem-erro">{mensagem}</p>
       {detalhe && <p className="detalhe-erro">{detalhe}</p>}
+      {children && <div className="filhos-erro">{children}</div>}
       {onTentarNovamente && (
         <button
           className="btn default"

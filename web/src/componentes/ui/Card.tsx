@@ -1,13 +1,13 @@
 import { ReactNode } from 'react';
 
 interface CardProps {
-  filhos?: ReactNode;
+  children?: ReactNode;
   classe?: string;
   compacto?: boolean;
 }
 
 export default function Card({
-  filhos,
+  children,
   classe,
   compacto,
 }: CardProps) {
@@ -15,7 +15,7 @@ export default function Card({
     <section
       className={`card ${compacto ? 'compact' : ''} ${classe ?? ''}`}
     >
-      {filhos}
+      {children}
     </section>
   );
 }

@@ -1651,6 +1651,89 @@ body {
   color: var(--text-2);
 }
 
+/* ============================================================
+   Responsividade — Fase 9
+   ============================================================ */
+
+@media (max-width: 1024px) {
+  .layout-configuracoes {
+    grid-template-columns: 1fr;
+  }
+
+  .sidebar-categorias {
+    flex-direction: row;
+    overflow-x: auto;
+    padding: var(--espaco-12);
+  }
+
+  .item-categoria {
+    flex-shrink: 0;
+    white-space: nowrap;
+  }
+
+  .linha-superior-polaris,
+  .linha-inferior-polaris,
+  .grade-conteudo-geral {
+    grid-template-columns: 1fr;
+  }
+
+  .app-layout {
+    flex-direction: column;
+  }
+
+  .app-sidebar {
+    position: fixed;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    z-index: 100;
+    transform: translateX(-100%);
+    box-shadow: 4px 0 12px rgba(0, 0, 0, 0.3);
+  }
+
+  .app-sidebar.collapsed {
+    transform: translateX(0);
+  }
+
+  .app-conteudo {
+    width: 100%;
+  }
+
+  .page-content {
+    padding: var(--espaco-16);
+  }
+}
+
+@media (max-width: 640px) {
+  .page-header {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--espaco-12);
+  }
+
+  .acoes-header {
+    width: 100%;
+    justify-content: flex-end;
+  }
+
+  .grade-indicadores {
+    grid-template-columns: 1fr;
+  }
+
+  .grade-desempenho {
+    grid-template-columns: 1fr;
+  }
+
+  .tabela-wrapper {
+    font-size: var(--texto-12);
+  }
+
+  .tabela td,
+  .tabela th {
+    padding: var(--espaco-6) var(--espaco-8);
+  }
+}
+
 /* Respeita prefers-reduced-motion */
 @media (prefers-reduced-motion: reduce) {
   *,

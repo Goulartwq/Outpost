@@ -3,11 +3,13 @@ import { ReactNode } from 'react';
 interface LoadingStateProps {
   mensagem?: string;
   classe?: string;
+  children?: ReactNode;
 }
 
 export default function LoadingState({
   mensagem = 'Carregando...',
   classe,
+  children,
 }: LoadingStateProps) {
   return (
     <div
@@ -17,6 +19,7 @@ export default function LoadingState({
     >
       <div className="spinner-grande" aria-hidden="true" />
       <p>{mensagem}</p>
+      {children && <div className="filhos-loading">{children}</div>}
     </div>
   );
 }

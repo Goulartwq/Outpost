@@ -5,6 +5,7 @@ interface EmptyStateProps {
   icone?: ReactNode;
   acao?: ReactNode;
   classe?: string;
+  children?: ReactNode;
 }
 
 export default function EmptyState({
@@ -12,6 +13,7 @@ export default function EmptyState({
   icone,
   acao,
   classe,
+  children,
 }: EmptyStateProps) {
   return (
     <div
@@ -21,6 +23,7 @@ export default function EmptyState({
     >
       {icone && <div className="icone-vazio">{icone}</div>}
       <p>{mensagem}</p>
+      {children && <div className="filhos-vazio">{children}</div>}
       {acao && <div className="acao-vazio">{acao}</div>}
     </div>
   );
