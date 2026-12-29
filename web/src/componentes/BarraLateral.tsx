@@ -1,4 +1,4 @@
-import { LayoutDashboard, Monitor, Menu, X } from 'lucide-react';
+import { LayoutDashboard, Monitor, Terminal, Menu, X } from 'lucide-react';
 import { useMenuState } from '../hooks/useMenuState';
 import ItemMenu from './ItemMenu';
 
@@ -6,6 +6,7 @@ import ItemMenu from './ItemMenu';
 const ITENS_MENU = [
   { label: 'Início', id: 'inicio', Icon: LayoutDashboard },
   { label: 'Meu PC', id: 'meupc', Icon: Monitor },
+  { label: 'Sistema', id: 'sistema', Icon: Terminal },
 ] as const;
 
 /** Barra lateral recolhível com menu de navegação. */
@@ -13,8 +14,8 @@ export default function BarraLateral({
   paginaAtual,
   onNavegar,
 }: {
-  paginaAtual: 'inicio' | 'meupc';
-  onNavegar: (pagina: 'inicio' | 'meupc') => void;
+  paginaAtual: 'inicio' | 'meupc' | 'sistema';
+  onNavegar: (pagina: 'inicio' | 'meupc' | 'sistema') => void;
 }) {
   const { aberta, alternar } = useMenuState();
 

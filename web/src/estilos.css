@@ -396,3 +396,90 @@ h1 {
 .alerta-item strong {
   color: var(--erro);
 }
+
+/* --- Etapa B: Sistema (Desempenho e Processos) --- */
+
+/* Abas de navegação */
+.abas {
+  display: flex;
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+  border-bottom: 1px solid var(--borda);
+}
+
+.botao-aba {
+  padding: 0.625rem 1rem;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--texto-suave);
+  background: transparent;
+  border: none;
+  border-bottom: 2px solid transparent;
+  cursor: pointer;
+}
+
+.botao-aba:hover {
+  color: var(--texto);
+}
+
+.botao-aba.ativa {
+  color: var(--destaque);
+  border-bottom-color: var(--destaque);
+}
+
+/* Grade de gráficos */
+.grade-graficos {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+
+.valor-atual {
+  position: absolute;
+  bottom: 0.25rem;
+  right: 0.5rem;
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: var(--texto-suave);
+  background-color: rgba(30, 31, 34, 0.8);
+  padding: 0.125rem 0.5rem;
+  border-radius: 4px;
+}
+
+/* Tabela htop */
+.tabela-htop {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.85rem;
+  font-family: 'Menlo', 'Monaco', 'Courier New', monospace;
+}
+
+.tabela-htop th {
+  text-align: left;
+  padding: 0.625rem 0.75rem;
+  border-bottom: 2px solid var(--borda);
+  color: var(--texto-suave);
+  font-weight: 600;
+  font-size: 0.8rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.tabela-htop td {
+  padding: 0.5rem 0.75rem;
+  border-bottom: 1px solid rgba(59, 62, 68, 0.3);
+  color: var(--texto);
+}
+
+.tabela-htop tr.linha-processo:hover {
+  background-color: rgba(59, 62, 68, 0.2);
+}
+
+.tabela-htop tr.linha-processo td:nth-child(4) {
+  font-variant-numeric: tabular-nums;
+}
+
+.tabela-htop tr.linha-processo td:nth-child(5) {
+  font-variant-numeric: tabular-nums;
+}
