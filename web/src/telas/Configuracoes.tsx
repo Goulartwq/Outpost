@@ -1,451 +1,532 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useCallback } from 'react';
 import {
-  getProxySaida,
-  ligarProxySaida,
-  desligarProxySaida,
-  listarBackups,
-  criarBackup,
-  deletarBackup,
-} from '../api';
-import type { ProxySaidaResponse, BackupInfo } from '../tipos';
-import { Server, RefreshCw, Save, Lock, ShieldAlert, Moon } from 'lucide-react';
+  Menu,
+  ChevronRight,
+  Save,
+  RefreshCw,
+  Lock,
+  ShieldAlert,
+  Monitor,
+  Terminal,
+  Server,
+  Settings,
+  Info,
+} from 'lucide-react';
+import {
+  Card,
+  SectionHeader,
+  StatusBadge,
+  Button,
+  Input,
+  Table,
+  EmptyState,
+} from '../componentes/ui';
 
-function formatarBytes(bytes: number): string {
-  if (bytes === 0) return '0 B';
-  const k = 1024;
-  const tamanhos = ['B', 'KiB', 'MiB', 'GiB', 'TiB'];
-  const i = Math.floor(Math.log(bytes) / Math.log(k));
-  const valor = parseFloat((bytes / Math.pow(k, i)).toFixed(2));
-  return `${valor} ${tamanhos[i]}`;
+type CategoriaConfig =
+  | 'geral'
+  | 'aparencia'
+  | 'provedores'
+  | 'polaris'
+  | 'terminal'
+  | 'monitoramento'
+  | 'seguranca'
+  | 'avancado';
+
+const CATEGORIAS: Array<{
+  id: CategoriaConfig;
+  label: string;
+  icon: React.ComponentType<{ size?: number }>;
+}> = [
+  { id: 'geral', label: 'Geral', icon: Settings },
+  { id: 'aparencia', label: 'Aparencia', icon: Monitor },
+  { id: 'provedores', label: 'Provedores', icon: Server },
+  { id: 'polaris', label: 'POLARIS', icon: Terminal },
+  { id: 'terminal', label: 'Terminal', icon: Terminal },
+  { id: 'monitoramento', label: 'Monitoramento', icon: ActivityIcon },
+  { id: 'seguranca', label: 'Seguranca', icon: ShieldAlert },
+  { id: 'avancado', label: 'Avancado', icon: Lock },
+];
+
+// Componente inline para Activity (nao existe como nome separado no lucide-react importado acima)
+function ActivityIcon({ size }: { size?: number }) {
+  return (
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      width={size ?? 18}
+      height={size ?? 18}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <polyline points="22 12 18 12 15 21 9 3 6 12 2 12" />
+    </svg>
+  );
 }
 
-function formatarData(timestamp: number): string {
-  return new Date(timestamp * 1000).toLocaleString('pt-BR');
+interface OpcaoConfig {
+  id: string;
+  label: string;
+  descricao: string;
+  tipo: 'texto' | 'boleano' | 'numero' | 'selecao';
+  valor: string | boolean | number;
+  opcoes?: string[];
+  alterado: boolean;
+  podeRedefinir: boolean;
 }
+
+interface CategoriaConteudo {
+  id: CategoriaConfig;
+  opcoes: OpcaoConfig[];
+}
+
+const CONFIGURACOES: Record<CategoriaConfig, CategoriaConteudo> = {
+  geral: {
+    id: 'geral',
+    opcoes: [
+      {
+        id: 'idioma',
+        label: 'Idioma',
+        descricao: 'Idioma da interface do aplicativo',
+        tipo: 'selecao',
+        valor: 'Portugues (Brasil)',
+        opcoes: ['Portugues (Brasil)', 'Ingles', 'Espanhol'],
+        alterado: false,
+        podeRedefinir: true,
+      },
+      {
+        id: 'iniciarComSistema',
+        label: 'Iniciar com o sistema',
+        descricao: 'Abrir o Outpost automaticamente ao fazer login',
+        tipo: 'boleano',
+        valor: false,
+        alterado: false,
+        podeRedefinir: true,
+      },
+    ],
+  },
+  aparencia: {
+    id: 'aparencia',
+    opcoes: [
+      {
+        id: 'tema',
+        label: 'Tema',
+        descricao: 'Aparencia visual do aplicativo',
+        tipo: 'selecao',
+        valor: 'Escuro',
+        opcoes: ['Escuro', 'Claro'],
+        alterado: false,
+        podeRedefinir: true,
+      },
+      {
+        id: 'tamanhoFonte',
+        label: 'Tamanho da fonte',
+        descricao: 'Tamanho base do texto na interface',
+        tipo: 'selecao',
+        valor: 'Medio',
+        opcoes: ['Pequeno', 'Medio', 'Grande'],
+        alterado: false,
+        podeRedefinir: true,
+      },
+    ],
+  },
+  provedores: {
+    id: 'provedores',
+    opcoes: [
+      {
+        id: 'verificarConexao',
+        label: 'Verificar conexao automaticamente',
+        descricao: 'Testar conexao com provedores a cada intervalo',
+        tipo: 'boleano',
+        valor: true,
+        alterado: false,
+        podeRedefinir: true,
+      },
+      {
+        id: 'intervaloVerificacao',
+        label: 'Intervalo de verificacao (segundos)',
+        descricao: 'Tempo entre testes automaticos de conexao',
+        tipo: 'numero',
+        valor: 300,
+        alterado: false,
+        podeRedefinir: true,
+      },
+    ],
+  },
+  polaris: {
+    id: 'polaris',
+    opcoes: [
+      {
+        id: 'aprovacaoAutomatica',
+        label: 'Aprovacao automatica de comandos seguros',
+        descricao: 'Aprovar automaticamente comandos da lista permitida',
+        tipo: 'boleano',
+        valor: false,
+        alterado: false,
+        podeRedefinir: true,
+      },
+      {
+        id: 'maxTarefasHistorico',
+        label: 'Maximo de tarefas no historico',
+        descricao: 'Quantidade de tarefas antigas a manter',
+        tipo: 'numero',
+        valor: 100,
+        alterado: false,
+        podeRedefinir: true,
+      },
+    ],
+  },
+  terminal: {
+    id: 'terminal',
+    opcoes: [
+      {
+        id: 'tamanhoFonteTerminal',
+        label: 'Tamanho da fonte do terminal',
+        descricao: 'Tamanho da fonte no terminal integrado',
+        tipo: 'selecao',
+        valor: '12px',
+        opcoes: ['10px', '12px', '14px', '16px'],
+        alterado: false,
+        podeRedefinir: true,
+      },
+      {
+        id: 'linhasHistorico',
+        label: 'Linhas de historico',
+        descricao: 'Numero de linhas a manter no historico do terminal',
+        tipo: 'numero',
+        valor: 1000,
+        alterado: false,
+        podeRedefinir: true,
+      },
+    ],
+  },
+  monitoramento: {
+    id: 'monitoramento',
+    opcoes: [
+      {
+        id: 'intervaloColeta',
+        label: 'Intervalo de coleta de metricas (segundos)',
+        descricao: 'Frequencia de coleta de CPU, RAM, disco e rede',
+        tipo: 'numero',
+        valor: 2,
+        alterado: false,
+        podeRedefinir: true,
+      },
+      {
+        id: 'reterHistoricoDias',
+        label: 'Reter historico por (dias)',
+        descricao: 'Por quantos dias manter dados historicos',
+        tipo: 'numero',
+        valor: 7,
+        alterado: false,
+        podeRedefinir: true,
+      },
+    ],
+  },
+  seguranca: {
+    id: 'seguranca',
+    opcoes: [
+      {
+        id: 'bloquearExecucaoExterna',
+        label: 'Bloquear execucao fora do projeto',
+        descricao: 'Impedir comandos que acessem arquivos fora do diretorio do projeto',
+        tipo: 'boleano',
+        valor: true,
+        alterado: false,
+        podeRedefinir: true,
+      },
+      {
+        id: 'exigirAprovacaoSudo',
+        label: 'Exigir aprovacao para sudo',
+        descricao: 'Sempre solicitar aprovacao para comandos com sudo',
+        tipo: 'boleano',
+        valor: true,
+        alterado: false,
+        podeRedefinir: true,
+      },
+    ],
+  },
+  avancado: {
+    id: 'avancado',
+    opcoes: [
+      {
+        id: 'logNivel',
+        label: 'Nivel de log',
+        descricao: 'Detalhamento dos logs do aplicativo',
+        tipo: 'selecao',
+        valor: 'Info',
+        opcoes: ['Erro', 'Aviso', 'Info', 'Debug'],
+        alterado: false,
+        podeRedefinir: true,
+      },
+      {
+        id: 'caminhoBanco',
+        label: 'Caminho do banco de dados',
+        descricao: 'Local do arquivo SQLite (somente leitura)',
+        tipo: 'texto',
+        valor: '~/.local/share/com.polaris.app/outpost.db',
+        alterado: false,
+        podeRedefinir: false,
+      },
+    ],
+  },
+};
 
 export default function Configuracoes() {
-  const [proxy, setProxy] = useState<ProxySaidaResponse | null>(null);
-  const [backups, setBackups] = useState<BackupInfo[]>([]);
-  const [carregando, setCarregando] = useState(true);
-  const [erro, setErro] = useState<string | null>(null);
+  const [categoriaAtiva, setCategoriaAtiva] = useState<CategoriaConfig>('geral');
+  const [config, setConfig] = useState<Record<CategoriaConfig, CategoriaConteudo>>(
+    CONFIGURACOES
+  );
+  const [alteracoesPendentes, setAlteracoesPendentes] = useState<Set<string>>(
+    new Set()
+  );
+  const [salvando, setSalvando] = useState(false);
+  const [ultimaSalvamento, setUltimaSalvamento] = useState<string | null>(null);
 
-  // Estados de confirmação para proxy de saída
-  const [confirmandoLigar, setConfirmandoLigar] = useState(false);
-  const [confirmandoDesligar, setConfirmandoDesligar] = useState(false);
+  const categoria = config[categoriaAtiva];
 
-  // Estados para backup
-  const [criandoBackup, setCriandoBackup] = useState(false);
-  const [senhaBackup, setSenhaBackup] = useState('');
-  const [resultadoBackup, setResultadoBackup] = useState<{ arquivo: string; aviso: string } | null>(null);
-  const [deletandoBackup, setDeletandoBackup] = useState<string | null>(null);
+  const lidarAlterar = useCallback(
+    (opcaoId: string, novoValor: string | boolean | number) => {
+      setConfig((prev) => {
+        const nova = { ...prev };
+        const cat = nova[categoriaAtiva];
+        const opcao = cat.opcoes.find((o) => o.id === opcaoId);
+        if (opcao) {
+          opcao.valor = novoValor;
+          opcao.alterado = String(novoValor) !== String(CONFIGURACOES[categoriaAtiva].opcoes.find((o) => o.id === opcaoId)!.valor);
+        }
+        return nova;
+      });
+      setAlteracoesPendentes((prev) => new Set([...prev, opcaoId]));
+    },
+    [categoriaAtiva]
+  );
 
-  const carregar = useCallback(async () => {
-    setCarregando(true);
-    setErro(null);
+  const lidarSalvar = useCallback(async () => {
+    setSalvando(true);
     try {
-      const [proxyResp, backupsResp] = await Promise.all([
-        getProxySaida(),
-        listarBackups(),
-      ]);
-      setProxy(proxyResp);
-      setBackups(backupsResp.backups);
+      // Aqui seria invocado comando Tauri para persistir
+      // Por enquanto, simulamos salvamento local
+      const agora = new Date().toLocaleString('pt-BR');
+      setUltimaSalvamento(agora);
+      setAlteracoesPendentes(new Set());
+      // Marca todas as opcoes como nao alteradas apos salvar
+      setConfig((prev) => {
+        const nova = { ...prev };
+        Object.values(nova).forEach((cat) => {
+          cat.opcoes.forEach((o) => {
+            o.alterado = false;
+          });
+        });
+        return nova;
+      });
     } catch (e) {
-      setErro(e instanceof Error ? e.message : 'Erro ao carregar configurações');
+      console.error('Erro ao salvar configuracoes:', e);
     } finally {
-      setCarregando(false);
+      setSalvando(false);
     }
   }, []);
 
-  useEffect(() => {
-    carregar();
-  }, [carregar]);
+  const lidarRedefinir = useCallback((opcaoId: string) => {
+    setConfig((prev) => {
+      const nova = { ...prev };
+      const cat = nova[categoriaAtiva];
+      const opcao = cat.opcoes.find((o) => o.id === opcaoId);
+      const original = CONFIGURACOES[categoriaAtiva].opcoes.find((o) => o.id === opcaoId);
+      if (opcao && original) {
+        opcao.valor = original.valor;
+        opcao.alterado = false;
+      }
+      return nova;
+    });
+    setAlteracoesPendentes((prev) => {
+      const next = new Set(prev);
+      next.delete(opcaoId);
+      return next;
+    });
+  }, [categoriaAtiva]);
 
-  async function handleLigarProxy() {
-    if (!confirmandoLigar) {
-      setConfirmandoLigar(true);
-      return;
-    }
-    try {
-      const resultado = await ligarProxySaida(true);
-      setProxy(resultado);
-      setConfirmandoLigar(false);
-    } catch (e) {
-      setErro(e instanceof Error ? e.message : 'Erro ao ligar proxy de saída');
-      setConfirmandoLigar(false);
-    }
-  }
-
-  async function handleDesligarProxy() {
-    if (!confirmandoDesligar) {
-      setConfirmandoDesligar(true);
-      return;
-    }
-    try {
-      const resultado = await desligarProxySaida(true);
-      setProxy(resultado);
-      setConfirmandoDesligar(false);
-    } catch (e) {
-      setErro(e instanceof Error ? e.message : 'Erro ao desligar proxy de saída');
-      setConfirmandoDesligar(false);
-    }
-  }
-
-  function cancelarLigar() {
-    setConfirmandoLigar(false);
-  }
-
-  function cancelarDesligar() {
-    setConfirmandoDesligar(false);
-  }
-
-  async function handleCriarBackup() {
-    if (!senhaBackup) {
-      setErro('Digite a senha para criar o backup');
-      return;
-    }
-    setCriandoBackup(true);
-    setErro(null);
-    try {
-      const resultado = await criarBackup(senhaBackup);
-      setResultadoBackup(resultado);
-      setSenhaBackup('');
-      // Recarrega a lista de backups
-      const backupsResp = await listarBackups();
-      setBackups(backupsResp.backups);
-    } catch (e) {
-      setErro(e instanceof Error ? e.message : 'Erro ao criar backup');
-    } finally {
-      setCriandoBackup(false);
-    }
-  }
-
-  async function handleDeletarBackup(arquivo: string) {
-    if (!window.confirm(`Tem certeza que deseja deletar o backup "${arquivo}"?`)) {
-      return;
-    }
-    setDeletandoBackup(arquivo);
-    try {
-      await deletarBackup(arquivo);
-      setDeletandoBackup(null);
-      const backupsResp = await listarBackups();
-      setBackups(backupsResp.backups);
-    } catch (e) {
-      setDeletandoBackup(null);
-      setErro(e instanceof Error ? e.message : 'Erro ao deletar backup');
-    }
-  }
-
-  const estiloAvisoSeguranca = {
-    backgroundColor: 'rgba(220, 38, 38, 0.05)',
-    border: '1px solid #dc2626',
-    borderRadius: 6,
-    padding: 16,
-    marginBottom: 16,
-  } as React.CSSProperties;
-
-  const estiloAvisoSucesso = {
-    backgroundColor: 'rgba(22, 163, 74, 0.05)',
-    border: '1px solid #16a34a',
-    borderRadius: 6,
-    padding: 16,
-    marginBottom: 16,
-  } as React.CSSProperties;
-
-  const estiloDestaque = {
-    marginTop: 16,
-    fontSize: '0.875rem',
-    color: '#a7abb2',
-  } as React.CSSProperties;
-
-  const estiloBotaoPequeno = {
-    fontSize: '0.85rem',
-    padding: '0.375rem 0.75rem',
-  } as React.CSSProperties;
+  const temAlteracoes = alteracoesPendentes.size > 0;
 
   return (
-    <main className="tela-configuracoes">
-      <h1>Configurações</h1>
-      <p className="subtitulo">Proxy de saída, backup e preferências do 9Router</p>
+    <div className="tela-configuracoes">
+      <SectionHeader
+        titulo="Configuracoes"
+        descricao="Ajuste o comportamento do Outpost"
+      />
 
-      {erro && (
-        <section className="cartao alertas">
-          <h2>Erro</h2>
-          <p className="erro">{erro}</p>
-          <button className="botao" onClick={carregar}>
-            Tentar novamente
-          </button>
-        </section>
-      )}
+      <div className="layout-configuracoes">
+        {/* Categorias a esquerda */}
+        <aside className="sidebar-categorias">
+          {CATEGORIAS.map((cat) => {
+            const ativo = categoriaAtiva === cat.id;
+            const temMudanca = config[cat.id].opcoes.some((o) => o.alterado);
+            return (
+              <button
+                key={cat.id}
+                className={`item-categoria ${ativo ? 'ativa' : ''} ${temMudanca ? 'com-mudanca' : ''}`}
+                onClick={() => setCategoriaAtiva(cat.id)}
+              >
+                <cat.icon size={16} />
+                <span className="label-categoria">{cat.label}</span>
+                {temMudanca && (
+                  <span className="indicador-mudanca" aria-label="Alteracoes nao salvas" />
+                )}
+              </button>
+            );
+          })}
+        </aside>
 
-      {/* Proxy de saída */}
-      <section className="cartao">
-        <div className="cabecale-processo">
-          <h2>
-            <Server size={20} /> Proxy de saída do 9Router
-          </h2>
-          <button className="botao" onClick={carregar} disabled={carregando}>
-            {carregando ? 'Atualizando...' : (
-              <>
-                <RefreshCw size={16} /> Atualizar
-              </>
-            )}
-          </button>
-        </div>
-
-        <p className="detalhe">
-          O proxy de saída encaminha requisições do 9Router para provedores de IA.
-          Somente o Outpost pode ligar/desligar este proxy.
-        </p>
-
-        <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', marginTop: 16 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <span
-              style={{
-                width: 10,
-                height: 10,
-                borderRadius: '50%',
-                backgroundColor: proxy?.ativo ? '#16a34a' : '#a7abb2',
-                display: 'inline-block',
-              }}
-            />
-            <span style={{ fontWeight: 600 }}>
-              Estado: {proxy?.ativo ? 'Ativo' : 'Inativo'}
-            </span>
+        {/* Conteudo a direita */}
+        <main className="conteudo-categoria">
+          <div className="categoria-header">
+            <h2 className="titulo-categoria">{categoria.id}</h2>
+            <p className="descricao-categoria">
+              {categoria.opcoes.length} opcao(es) disponivel(is)
+            </p>
           </div>
-          <span style={{ fontSize: '0.875rem', color: '#a7abb2' }}>
-            Gerenciado pelo Outpost: Sim
-          </span>
-        </div>
 
-        {proxy && proxy.gerenciado_pelo_outpost ? (
-          <>
-            {proxy.ativo ? (
-              <>
-                <p className="detalhe" style={estiloDestaque}>
-                  O proxy de saída está ativo. Desligar interromperá as requisições
-                  de saída do 9Router.
-                </p>
-                {confirmandoDesligar ? (
-                  <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
-                    <button
-                      className="botao"
-                      onClick={handleDesligarProxy}
-                      disabled={deletandoBackup !== null}
-                    >
-                      Confirmar desligar
-                    </button>
-                    <button className="botao" onClick={cancelarDesligar}>
-                      Cancelar
-                    </button>
+          <div className="grade-opcoes">
+            {categoria.opcoes.map((opcao) => (
+              <Card
+                key={opcao.id}
+                classe={`card-opcao ${opcao.alterado ? 'com-mudanca' : ''}`}
+              >
+                <div className="cabecalho-opcao">
+                  <div>
+                    <h3 className="titulo-opcao">{opcao.label}</h3>
+                    <p className="descricao-opcao">{opcao.descricao}</p>
                   </div>
-                ) : (
-                  <button className="botao" onClick={handleDesligarProxy}>
-                    Desligar proxy de saída
-                  </button>
-                )}
-              </>
-            ) : (
-              <>
-                <p className="detalhe" style={estiloDestaque}>
-                  O proxy de saída está inativo. Ligar permitirá que o 9Router
-                  encaminhe requisições para provedores de IA.
-                </p>
-                {confirmandoLigar ? (
-                  <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
-                    <button
-                      className="botao"
-                      onClick={handleLigarProxy}
-                      disabled={deletandoBackup !== null}
+                  {opcao.alterado && (
+                    <StatusBadge
+                      variante="warn"
+                      rotulo="Alterado"
+                    />
+                  )}
+                </div>
+                <div className="controle-opcao">
+                  {opcao.tipo === 'boleano' && (
+                    <Button
+                      variante="default"
+                      onClick={() =>
+                        lidarAlterar(
+                          opcao.id,
+                          String(opcao.valor) !== 'true'
+                        )
+                      }
+                      icone={
+                        opcao.valor === true
+                          ? <CheckIcon size={16} />
+                          : <SquareIcon size={16} />
+                      }
                     >
-                      Confirmar ligar
-                    </button>
-                    <button className="botao" onClick={cancelarLigar}>
-                      Cancelar
-                    </button>
-                  </div>
-                ) : (
-                  <button className="botao" onClick={handleLigarProxy}>
-                    Ligar proxy de saída
-                  </button>
+                      {opcao.valor === true ? 'Ativado' : 'Desativado'}
+                    </Button>
+                  )}
+                  {opcao.tipo === 'selecao' && opcao.opcoes && (
+                    <Input
+                      id={`config-${opcao.id}`}
+                      label={opcao.label}
+                      valor={String(opcao.valor)}
+                      onChange={(v) => lidarAlterar(opcao.id, v)}
+                    />
+                  )}
+                  {opcao.tipo === 'numero' && (
+                    <Input
+                      id={`config-${opcao.id}`}
+                      label={opcao.label}
+                      tipo="number"
+                      valor={String(opcao.valor)}
+                      onChange={(v) => lidarAlterar(opcao.id, v)}
+                    />
+                  )}
+                  {opcao.tipo === 'texto' && (
+                    <Input
+                      id={`config-${opcao.id}`}
+                      label={opcao.label}
+                      valor={String(opcao.valor)}
+                      desabilitado
+                    />
+                  )}
+                </div>
+                {opcao.podeRedefinir && opcao.alterado && (
+                  <Button
+                    variante="default"
+                    tamanho="pequeno"
+                    onClick={() => lidarRedefinir(opcao.id)}
+                    icone={<RefreshCw size={14} />}
+                  >
+                    Redefinir
+                  </Button>
                 )}
-              </>
-            )}
-          </>
-        ) : (
-          <p className="detalhe" style={estiloDestaque}>
-            Este proxy não é gerenciado pelo Outpost. Não é possível ligar ou desligar.
-          </p>
-        )}
-      </section>
+              </Card>
+            ))}
+          </div>
 
-      {/* Backup */}
-      <section className="cartao">
-        <div className="cabecale-processo">
-          <h2>
-            <Save size={20} /> Backup do 9Router
-          </h2>
-          <button className="botao" onClick={carregar} disabled={carregando}>
-            {carregando ? 'Atualizando...' : (
-              <>
-                <RefreshCw size={16} /> Atualizar
-              </>
-            )}
-          </button>
-        </div>
-
-        <div style={estiloAvisoSeguranca}>
-          <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12 }}>
-            <ShieldAlert size={18} style={{ color: '#dc2626', marginTop: 2 }} />
-            <div>
-              <p style={{ margin: 0, fontWeight: 600, color: '#e6e7e9' }}>
-                Aviso de segurança
+          {temAlteracoes && (
+            <div className="botoes-salvar">
+              <p className="aviso-salvo">
+                {alteracoesPendentes.size} alteracao(oes) pendente(s)
               </p>
-              <p style={{ margin: 0, fontSize: '0.875rem', color: '#a7abb2' }}>
-                O arquivo de backup contém chaves e dados sensíveis do 9Router.
-                Guarde-o em local seguro e não o compartilhe. A senha é usada
-                apenas na hora de criar o backup e não é salva.
-              </p>
+              <div className="acoes-salvar">
+                <Button
+                  variante="primary"
+                  onClick={lidarSalvar}
+                  desabilitado={salvando}
+                  carregando={salvando}
+                  icone={<Save size={16} />}
+                >
+                  Salvar alteracoes
+                </Button>
+                {ultimaSalvamento && (
+                  <span className="texto-ultima-salvamento">
+                    Ultima salvamento: {ultimaSalvamento}
+                  </span>
+                )}
+              </div>
             </div>
-          </div>
-        </div>
+          )}
+        </main>
+      </div>
+    </div>
+  );
+}
 
-        <div style={{ display: 'flex', gap: 12, marginBottom: 16, alignItems: 'center' }}>
-          <input
-            type="password"
-            value={senhaBackup}
-            onChange={(e) => setSenhaBackup(e.target.value)}
-            placeholder="Senha para backup (não será salva)"
-            className="input-busca"
-            autoComplete="off"
-            disabled={criandoBackup}
-          />
-          <button
-            className="botao"
-            onClick={handleCriarBackup}
-            disabled={criandoBackup || !senhaBackup}
-          >
-            {criandoBackup ? 'Criando...' : (
-              <>
-                <Save size={16} /> Criar backup
-              </>
-            )}
-          </button>
-        </div>
+// Icones inline simples (nao exportados pelo lucide-react nesta versao)
+function CheckIcon({ size }: { size?: number }) {
+  return (
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      width={size ?? 16}
+      height={size ?? 16}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <polyline points="20 6 9 17 4 12" />
+    </svg>
+  );
+}
 
-        {resultadoBackup && (
-          <div style={estiloAvisoSucesso}>
-            <p style={{ margin: 0, fontSize: '0.875rem', color: '#e6e7e9' }}>
-              Backup criado: <strong>{resultadoBackup.arquivo}</strong>
-            </p>
-            <p style={{ margin: 0, fontSize: '0.875rem', color: '#a7abb2' }}>
-              {resultadoBackup.aviso}
-            </p>
-            <button
-              className="botao"
-              onClick={() => setResultadoBackup(null)}
-              style={{ marginTop: 8, fontSize: '0.875rem' }}
-            >
-              Dispensar
-            </button>
-          </div>
-        )}
-
-        <p className="detalhe" style={{ marginBottom: 12 }}>
-          Backups salvos em <code style={{ color: '#a7abb2' }}>dados/backups/</code>
-          com permissão 600 (apenas o proprietário pode ler/escrever).
-        </p>
-
-        {backups.length > 0 ? (
-          <table className="tabela-processos">
-            <thead>
-              <tr>
-                <th>Arquivo</th>
-                <th>Tamanho</th>
-                <th>Criado em</th>
-                <th>Ação</th>
-              </tr>
-            </thead>
-            <tbody>
-              {backups.map((b) => (
-                <tr key={b.nome}>
-                  <td>{b.nome}</td>
-                  <td>{formatarBytes(b.tamanho_bytes)}</td>
-                  <td>{formatarData(b.criado_em)}</td>
-                  <td>
-                    <button
-                      className="botao"
-                      onClick={() => handleDeletarBackup(b.nome)}
-                      disabled={deletandoBackup === b.nome}
-                      style={estiloBotaoPequeno}
-                    >
-                      {deletandoBackup === b.nome ? 'Deletando...' : 'Deletar'}
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        ) : (
-          <p className="vazio">Nenhum backup encontrado.</p>
-        )}
-      </section>
-
-      {/* Preferências */}
-      <section className="cartao">
-        <div className="cabecale-processo">
-          <h2>
-            <Moon size={20} /> Preferências
-          </h2>
-        </div>
-
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '12px 0' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <Moon size={18} style={{ color: '#a7abb2' }} />
-            <span>Tema escuro</span>
-          </div>
-          <span style={{ fontSize: '0.875rem', color: '#a7abb2' }}>Ativo</span>
-        </div>
-
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '12px 0', opacity: 0.5 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <Moon size={18} style={{ color: '#a7abb2' }} />
-            <span>Tema claro</span>
-          </div>
-          <span style={{ fontSize: '0.875rem', color: '#a7abb2' }}>Em breve</span>
-        </div>
-
-        <p className="detalhe" style={{ marginTop: 12 }}>
-          O modo claro será disponibilizado em uma versão futura.
-        </p>
-      </section>
-
-      {/* Informações do 9Router */}
-      <section className="cartao">
-        <div className="cabecale-processo">
-          <h2>
-            <Lock size={20} /> 9Router
-          </h2>
-        </div>
-
-        <dl style={{ marginTop: 16, display: 'grid', gridTemplateColumns: '1fr 2fr', gap: 8 }}>
-          <dt>Endereço</dt>
-          <dd>http://127.0.0.1:49374</dd>
-          <dt>Porta</dt>
-          <dd>49374</dd>
-          <dt>Senha</dt>
-          <dd>
-            <span style={{ color: '#a7abb2', fontSize: '0.875rem' }}>
-              Não salva em nenhum arquivo. Usada apenas em memória durante a sessão.
-            </span>
-          </dd>
-        </dl>
-
-        <p className="detalhe" style={{ marginTop: 16, gridColumn: '1 / -1' }}>
-          Toda ação que altera algo usa POST, confere Host e Origin, e exige
-          token de autenticação. Se o 9Router estiver fora do ar, o restante
-          do app continua funcionando.
-        </p>
-      </section>
-    </main>
+function SquareIcon({ size }: { size?: number }) {
+  return (
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      width={size ?? 16}
+      height={size ?? 16}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
+    </svg>
   );
 }
