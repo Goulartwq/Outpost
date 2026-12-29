@@ -145,7 +145,7 @@ export interface Sessao {
 
 /* ========== Navegação ========== */
 
-export type Pagina = 'inicio' | 'meupc' | 'sistema' | 'uso' | 'provedores' | 'rede' | 'configuracoes';
+export type Pagina = 'inicio' | 'meupc' | 'sistema' | 'uso' | 'provedores' | 'rede' | 'configuracoes' | 'polaris';
 
 /* ========== Rede ========== */
 
