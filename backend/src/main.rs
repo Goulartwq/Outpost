@@ -1,10 +1,12 @@
 use anyhow::Result;
-use axum::serve;
+use axum::{
+    response::{Html, IntoResponse},
+    serve,
+};
 use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::sync::Arc;
 use tokio::sync::{RwLock, watch};
-use tower_http::services::{ServeDir, ServeFile};
 use tracing::{Level, info};
 use tracing_subscriber::FmtSubscriber;
 
@@ -139,18 +141,66 @@ async fn main() -> Result<()> {
     // Monta o roteador com as rotas da API.
     let app = router(api_state);
 
-    // Serve os arquivos estáticos do frontend (web/dist) e faz fallback para
+    // Serve os arquivos estáticos do frontend (web/dist) com fallback para
     // index.html em rotas nao encontradas (SPA single-page application).
     let dist_dir =
         std::fs::canonicalize(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../web/dist"))
             .expect("nao foi possível encontrar web/dist");
     info!("Servindo arquivos estáticos de: {}", dist_dir.display());
-    let serve_dir = ServeDir::new(&dist_dir)
-        .append_index_html_on_directories(true)
-        .not_found_service(ServeFile::new(dist_dir.join("index.html")));
-    let app = app.fallback_service(serve_dir);
 
-    // Endereço: apenas localhost, porta 7878 (conforme especificação de segurança).
+    let dist_dir_spa = dist_dir.clone();
+    // Catch-all SPA: tenta servir o arquivo requisitado de web/dist;
+    // se nao existir, serve index.html (permite rotas tipo /login, /sessions, etc.)
+    fn content_type(path: &std::path::Path) -> &'static str {
+        match path.extension().and_then(|e| e.to_str()) {
+            Some("html") => "text/html; charset=utf-8",
+            Some("css") => "text/css; charset=utf-8",
+            Some("js") => "application/javascript",
+            Some("mjs") => "application/javascript",
+            Some("ts") => "application/typescript",
+            Some("json") => "application/json",
+            Some("png") => "image/png",
+            Some("jpg") | Some("jpeg") => "image/jpeg",
+            Some("gif") => "image/gif",
+            Some("svg") => "image/svg+xml",
+            Some("ico") => "image/x-icon",
+            Some("woff") => "font/woff",
+            Some("woff2") => "font/woff2",
+            Some("ttf") => "font/ttf",
+            Some("otf") => "font/otf",
+            Some("txt") => "text/plain; charset=utf-8",
+            Some("wasm") => "application/wasm",
+            _ => "application/octet-stream",
+        }
+    }
+
+    let spa_fallback = move |uri: axum::http::Uri| async move {
+        let caminho_relativo = uri.path().trim_start_matches('/');
+        // Ignora rotas da API (ja tratadas pelo router acima)
+        if caminho_relativo.starts_with("api/") {
+            return axum::http::StatusCode::NOT_FOUND.into_response();
+        }
+        let caminho = dist_dir_spa.join(caminho_relativo);
+        if caminho.exists() && caminho.is_file() {
+            let conteudo = match std::fs::read(&caminho) {
+                Ok(c) => c,
+                Err(_) => return axum::http::StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+            };
+            let mime = content_type(&caminho);
+            return ([(axum::http::header::CONTENT_TYPE, mime)], conteudo).into_response();
+        }
+        // Fallback SPA: serve index.html para rotas tipo /login, /sessions, etc.
+        let caminho_html = dist_dir_spa.join("index.html");
+        let html = match std::fs::read_to_string(&caminho_html) {
+            Ok(h) => h,
+            Err(_) => "<html><body>Erro ao carregar o frontend.</body></html>".to_string(),
+        };
+        Html(html).into_response()
+    };
+
+    let app = app.fallback(spa_fallback);
+
+    // Endereço: apenas localhost, porta 7878 (conforme especificacao de seguranca).
     let addr = SocketAddr::from(([127, 0, 0, 1], 7878));
     info!("Polaris backend escutando em http://{}", addr);
 

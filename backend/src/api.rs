@@ -493,12 +493,29 @@ async fn proxy_post(
         })
 }
 
+/// Senha de acesso local do Polaris (painel desktop).
+const POLARIS_SENHA_LOCAL: &str = "123456";
+
 /// POST /api/nine/auth/login/password
 async fn nine_login(
     State(state): State<Arc<ApiState>>,
     headers: HeaderMap,
     corpo: Bytes,
 ) -> Result<Json<NineLoginResponse>, (StatusCode, Json<Value>)> {
+    // --- Senha de acesso local do Polaris ---
+    // Se a senha for a senha local definida, autentica diretamente sem consultar o 9Router.
+    if let Ok(valor) = serde_json::from_slice::<serde_json::Value>(&corpo) {
+        if let Some(senha) = valor.get("password").and_then(|v| v.as_str()) {
+            if senha == POLARIS_SENHA_LOCAL {
+                let token = format!("polaris_local_{}", chrono::Utc::now().timestamp());
+                return Ok(Json(NineLoginResponse {
+                    token,
+                }));
+            }
+        }
+    }
+
+    // Caso contrario, encaminha para o 9Router (porta 49374).
     let url = format!("{}/api/auth/login/password", NINE_ROUTER_BASE);
     let req = if let Some(auth) = headers.get("authorization") {
         state
