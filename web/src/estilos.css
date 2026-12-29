@@ -934,6 +934,201 @@ body {
   line-height: 1.6;
 }
 
+/* ============================================================
+   Tela: Meu PC — Fase 4
+   ============================================================ */
+
+.abas-meupc {
+  display: flex;
+  gap: var(--espaco-4);
+  border-bottom: 1px solid var(--border);
+  margin-bottom: var(--espaco-16);
+  overflow-x: auto;
+}
+
+.botao-aba-meupc {
+  padding: var(--espaco-10) var(--espaco-16);
+  font-size: var(--texto-13);
+  font-weight: 600;
+  color: var(--text-2);
+  background: transparent;
+  border: none;
+  border-bottom: 2px solid transparent;
+  cursor: pointer;
+  transition: all var(--transicao-rapida) ease;
+  white-space: nowrap;
+}
+
+.botao-aba-meupc:hover {
+  color: var(--text);
+}
+
+.botao-aba-meupc.ativa {
+  color: var(--accent);
+  border-bottom-color: var(--accent);
+}
+
+/* Resumo */
+.grade-resumo {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: var(--espaco-16);
+}
+
+/* Desempenho */
+.grade-desempenho {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: var(--espaco-16);
+}
+
+.card-detalhe {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espaco-12);
+}
+
+.cabecalho-detalhe {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--border);
+  padding-bottom: var(--espaco-8);
+}
+
+.titulo-detalhe {
+  font-size: var(--texto-14);
+  font-weight: 600;
+  color: var(--text);
+  margin: 0;
+}
+
+.valor-detalhe {
+  font-size: var(--texto-20);
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.nucleos-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(80px, 1fr));
+  gap: var(--espaco-8);
+}
+
+.nucleo-item {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espaco-4);
+  padding: var(--espaco-8);
+  background-color: var(--bg-2);
+  border: 1px solid var(--border);
+  border-radius: var(--raio-controle);
+}
+
+.rotulo-nucleo {
+  font-size: var(--texto-12);
+  font-weight: 600;
+  color: var(--text-2);
+}
+
+.uso-nucleo {
+  font-size: var(--texto-13);
+  font-weight: 700;
+  color: var(--text);
+  font-family: var(--fonte-mono);
+}
+
+.carga-media {
+  padding: var(--espaco-8) 0;
+  border-top: 1px solid var(--border);
+  font-size: var(--texto-13);
+  color: var(--text-2);
+  font-family: var(--fonte-mono);
+}
+
+.rotulo-carga {
+  color: var(--text-2);
+}
+
+.valor-carga {
+  color: var(--text);
+}
+
+/* Memória */
+.info-memoria {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espaco-8);
+}
+
+.linha-memoria {
+  display: flex;
+  justify-content: space-between;
+  font-size: var(--texto-13);
+}
+
+.rotulo-mem {
+  color: var(--text-2);
+}
+
+.valor-mem {
+  color: var(--text);
+  font-family: var(--fonte-mono);
+}
+
+/* Armazenamento e Rede */
+.grade-armazenamento,
+.grade-rede {
+  min-width: 0;
+}
+
+/* Processos */
+.grade-processos {
+  min-width: 0;
+}
+
+.cabecalho-processos {
+  display: flex;
+  align-items: center;
+  gap: var(--espaco-16);
+  margin-bottom: var(--espaco-16);
+  flex-wrap: wrap;
+}
+
+.ordenacao-processos {
+  display: flex;
+  gap: var(--espaco-6);
+  margin-left: auto;
+}
+
+.btn-ordem {
+  padding: var(--espaco-6) var(--espaco-10);
+  font-size: var(--texto-12);
+  font-weight: 600;
+  color: var(--text-2);
+  background-color: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--raio-controle);
+  cursor: pointer;
+  transition: all var(--transicao-rapida) ease;
+}
+
+.btn-ordem:hover {
+  color: var(--text);
+  border-color: var(--accent);
+}
+
+.btn-ordem.ativa {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
+.texto-limite {
+  font-size: var(--texto-12);
+  color: var(--text-2);
+  margin-top: var(--espaco-8);
+}
+
 /* Utilitários */
 .linha-fina {
   border: none;

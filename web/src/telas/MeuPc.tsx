@@ -1,132 +1,75 @@
 import { useEffect, useState, useCallback, useMemo } from 'react';
-import { getProcesses, conectarSSE, getHistory, getAlerts } from '../api';
 import {
-  Metricas,
-  MetricaProcesso,
-  InterfaceRede,
-  MetricaDisco,
-  AlertaResposta,
-} from '../tipos';
-import React, { lazy, Suspense } from 'react';
+  Monitor,
+  HardDrive,
+  Network,
+  Cpu,
+  Terminal,
+  RefreshCw,
+} from 'lucide-react';
+import {
+  Card,
+  MetricCard,
+  SectionHeader,
+  StatusBadge,
+  Button,
+  Input,
+  Table,
+  EmptyState,
+  ErrorState,
+  LoadingState,
+} from '../componentes/ui';
+import { getHealth, getMetrics, getProcesses } from '../api';
+import type { Metricas, MetricaProcesso, MetricaDisco, InterfaceRede } from '../tipos';
 
-/** Formata bytes em KiB, MiB, GiB (apenas na interface). */
-function formatarBytes(bytes: number): string {
-  if (bytes === 0) return '0 B';
-  const k = 1024;
-  const tamanhos = ['B', 'KiB', 'MiB', 'GiB', 'TiB'];
-  const i = Math.floor(Math.log(bytes) / Math.log(k));
-  const valor = parseFloat((bytes / Math.pow(k, i)).toFixed(2));
-  return `${valor} ${tamanhos[i]}`;
-}
+type AbaMeuPC = 'resumo' | 'desempenho' | 'armazenamento' | 'rede' | 'processos';
 
-/** Número máximo de amostras para o histórico. */
-const MAX_AMOSTRAS = 150;
-
-type Ordenacao = 'cpu' | 'ram';
-
-// Gráfico carregado dinamicamente (React.lazy) — só abre quando o usuário entra em Meu PC.
-const GraficoCpuRam = lazy(() => import('../componentes/GraficoCpuRam'));
+const LABELS_ABA: Record<AbaMeuPC, string> = {
+  resumo: 'Resumo',
+  desempenho: 'Desempenho',
+  armazenamento: 'Armazenamento',
+  rede: 'Rede',
+  processos: 'Processos',
+};
 
 export default function MeuPc() {
   const [metricas, setMetricas] = useState<Metricas | null>(null);
   const [processos, setProcessos] = useState<MetricaProcesso[]>([]);
-  const [termoBusca, setTermoBusca] = useState('');
-  const [ordenacao, setOrdenacao] = useState<Ordenacao>('cpu');
-  const [direcao, setDirecao] = useState<'asc' | 'desc'>('desc');
+  const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState<string | null>(null);
-  const [alertas, setAlertas] = useState<AlertaResposta[]>([]);
-  const [historico, setHistorico] = useState<any[]>([]);
-  const fonteRef = React.useRef<EventSource | null>(null);
-  const historicoRef = React.useRef<Array<{ cpu: number; ram: number; tempo: string }>>(
-    []
-  );
+  const [abaAtiva, setAbaAtiva] = useState<AbaMeuPC>('resumo');
+  const [termoBusca, setTermoBusca] = useState('');
+  const [ordenacao, setOrdenacao] = useState<'cpu' | 'ram' | 'pid'>('cpu');
+  const [direcao, setDirecao] = useState<'asc' | 'desc'>('desc');
 
-  // Atualiza a lista de processos sob demanda.
-  const carregarProcessos = useCallback(async () => {
+  const carregarTudo = useCallback(async () => {
+    setCarregando(true);
+    setErro(null);
     try {
-      const lista = await getProcesses();
-      setProcessos(lista);
-    } catch (e) {
-      setErro(e instanceof Error ? e.message : 'Erro ao carregar processos');
-    }
-  }, []);
-
-  useEffect(() => {
-    carregarProcessos();
-  }, [carregarProcessos]);
-
-  // Carrega histórico (últimos 60 minutos) e alertas ao montar.
-  useEffect(() => {
-    let cancelado = false;
-    async function carregarDados() {
-      try {
-        const h = await getHistory(60);
-        if (!cancelado) {
-          setHistorico(h.amostras);
-        }
-      } catch (e) {
-        console.error('Erro ao carregar histórico:', e);
-      }
-      try {
-        const a = await getAlerts();
-        if (!cancelado) {
-          setAlertas(a.ativos);
-        }
-      } catch (e) {
-        console.error('Erro ao carregar alertas:', e);
-      }
-    }
-    carregarDados();
-    return () => {
-      cancelado = true;
-    };
-  }, []);
-
-  // Conecta ao SSE para receber métricas em tempo real.
-  useEffect(() => {
-    let cancelado = false;
-
-    const fonte = conectarSSE((m: Metricas) => {
-      if (!cancelado) {
-        setMetricas(m);
-        setErro(null);
-
-        // Acumula histórico para o gráfico.
-        const ramPct = m.ram.total > 0 ? (m.ram.usado / m.ram.total) * 100 : 0;
-        const ponto = {
-          cpu: m.cpu.total,
-          ram: ramPct,
-          tempo: m.coletado_em,
-        };
-        historicoRef.current = [...historicoRef.current, ponto].slice(-MAX_AMOSTRAS);
-      }
-    });
-    fonteRef.current = fonte;
-
-    return () => {
-      cancelado = true;
-      if (fonteRef.current) {
-        fonteRef.current.close();
-      }
-    };
-  }, []);
-
-  const reconectar = useCallback(() => {
-    const fonte = conectarSSE((m: Metricas) => {
+      const [m, p] = await Promise.all([getMetrics(), getProcesses()]);
       setMetricas(m);
-      setErro(null);
-      const ramPct = m.ram.total > 0 ? (m.ram.usado / m.ram.total) * 100 : 0;
-      const ponto = {
-        cpu: m.cpu.total,
-        ram: ramPct,
-        tempo: m.coletado_em,
-      };
-      historicoRef.current = [...historicoRef.current, ponto].slice(-MAX_AMOSTRAS);
-    });
-    fonteRef.current = fonte;
+      setProcessos(p);
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : 'Erro ao carregar dados do sistema');
+    } finally {
+      setCarregando(false);
+    }
   }, []);
 
-  /** Filtra processos pelo termo de busca. */
+  useEffect(() => {
+    carregarTudo();
+    // Recarrega a cada 2 segundos (conforme spec seção 7)
+    const timer = setInterval(carregarTudo, 2000);
+    return () => clearInterval(timer);
+  }, [carregarTudo]);
+
+  const ramPct = metricas?.ram.total
+    ? (metricas.ram.usado / metricas.ram.total) * 100
+    : 0;
+  const swapPct = metricas?.swap.total
+    ? (metricas.swap.usado / metricas.swap.total) * 100
+    : 0;
+
   const processosFiltrados = useMemo(() => {
     const termo = termoBusca.toLowerCase();
     return processos.filter(
@@ -136,239 +79,313 @@ export default function MeuPc() {
     );
   }, [processos, termoBusca]);
 
-  /** Ordena processos. */
   const processosOrdenados = useMemo(() => {
     const ordenado = [...processosFiltrados].sort((a, b) => {
       let cmp: number;
       if (ordenacao === 'cpu') cmp = b.cpu - a.cpu;
-      else cmp = b.ram - a.ram;
+      else if (ordenacao === 'ram') cmp = b.ram - a.ram;
+      else cmp = b.pid - a.pid;
       return direcao === 'asc' ? -cmp : cmp;
     });
     return ordenado;
   }, [processosFiltrados, ordenacao, direcao]);
 
   return (
-    <main className="tela-meupc">
-      <h1>Meu PC</h1>
-      <p className="subtitulo">Uso detalhado do sistema</p>
+    <div className="tela-meupc">
+      <SectionHeader
+        titulo="Meu PC"
+        descricao="Métricas de CPU, RAM, disco, rede e processos do computador"
+        acoes={
+          <Button
+            variante="default"
+            onClick={carregarTudo}
+            icone={<RefreshCw size={16} />}
+          >
+            Atualizar
+          </Button>
+        }
+      />
 
-      <section className="cartao conexao">
-        <h2>Conexão</h2>
-        {metricas ? (
-          <>
-            <p className="status conectado">Recebendo dados em tempo real</p>
-            <p className="ultima-leitura">
-              Última leitura: {new Date(metricas.coletado_em).toLocaleString('pt-BR')}
-            </p>
-            <button className="botao" onClick={reconectar}>
-              Reconectar
-            </button>
-          </>
-        ) : (
-          <>
-            <p className="status desconectado">Aguardando dados...</p>
-            {erro && <p className="erro">{erro}</p>}
-            <button className="botao" onClick={reconectar}>
-              Reconectar
-            </button>
-          </>
-        )}
-      </section>
+      {carregando ? (
+        <LoadingState mensagem="Carregando métricas do sistema..." />
+      ) : erro ? (
+        <ErrorState
+          mensagem="Não foi possível carregar as métricas"
+          detalhe={erro}
+          onTentarNovamente={carregarTudo}
+        />
+      ) : (
+        <>
+          {/* Abas */}
+          <div className="abas-meupc">
+            {['resumo', 'desempenho', 'armazenamento', 'rede', 'processos'].map(
+              (aba) => (
+                <button
+                  key={aba}
+                  className={`botao-aba-meupc ${abaAtiva === aba ? 'ativa' : ''}`}
+                  onClick={() => setAbaAtiva(aba as AbaMeuPC)}
+                >
+                  {LABELS_ABA[aba as AbaMeuPC]}
+                </button>
+              )
+            )}
+          </div>
 
-      {/* Cartões de métrica */}
-      {metricas && (
-        <section className="grade-metricas">
-          <section className="cartao metrica cpu">
-            <h2>CPU</h2>
-            <div className="valor-grande">{metricas.cpu.total.toFixed(1)}%</div>
-            <div className="detalhe">
-              Carga média:{' '}
-              {metricas.carga.map((c) => c.toFixed(2)).join(', ')}
+          {/* Resumo */}
+          {abaAtiva === 'resumo' && metricas && (
+            <div className="grade-resumo">
+              <MetricCard
+                rotulo="CPU"
+                valor={`${metricas.cpu.total.toFixed(1)}%`}
+                detalhe={`${metricas.cpu.nucleos.length} núcleos`}
+                icone={<Cpu size={20} />}
+              />
+              <MetricCard
+                rotulo="RAM"
+                valor={`${formatarBytes(metricas.ram.usado)} / ${formatarBytes(metricas.ram.total)}`}
+                detalhe={`${ramPct.toFixed(1)}% em uso`}
+                icone={<HardDrive size={20} />}
+              />
+              <MetricCard
+                rotulo="Swap"
+                valor={`${formatarBytes(metricas.swap.usado)} / ${formatarBytes(metricas.swap.total)}`}
+                detalhe={`${swapPct.toFixed(1)}% em uso`}
+                icone={<HardDrive size={20} />}
+              />
+              <MetricCard
+                rotulo="Temperatura máxima"
+                valor={
+                  metricas.temperaturas
+                    ? `${Math.max(...metricas.temperaturas).toFixed(1)} °C`
+                    : 'Indisponível'
+                }
+                icone={<Terminal size={20} />}
+              />
             </div>
-            <div className="nucleos">
-              {metricas.cpu.nucleos.map((uso, i) => (
-                <div key={i} className="nucleo">
-                  <span className="rotulo-nucleo">Núcleo {i}</span>
-                  <span className="uso-nucleo">{uso.toFixed(1)}%</span>
-                </div>
-              ))}
-            </div>
-          </section>
-
-          <section className="cartao metrica ram">
-            <h2>RAM</h2>
-            <div className="valor-grande">
-              {formatarBytes(metricas.ram.usado)} /{' '}
-              {formatarBytes(metricas.ram.total)}
-            </div>
-            <div className="detalhe">
-              {((metricas.ram.usado / metricas.ram.total) * 100).toFixed(1)}% em uso
-            </div>
-          </section>
-
-          <section className="cartao metrica swap">
-            <h2>Swap</h2>
-            <div className="valor-grande">
-              {formatarBytes(metricas.swap.usado)} /{' '}
-              {formatarBytes(metricas.swap.total)}
-            </div>
-            <div className="detalhe">
-              {((metricas.swap.usado / metricas.swap.total) * 100).toFixed(1)}% em uso
-            </div>
-          </section>
-
-          {/* Temperaturas */}
-          {metricas.temperaturas && (
-            <section className="cartao metrica temp">
-              <h2>Temperaturas</h2>
-              {metricas.temperaturas.length > 0 ? (
-                <div className="detalhe">
-                  Máxima: {metricas.temperaturas.reduce((a, b) => Math.max(a, b)).toFixed(1)} °C
-                </div>
-              ) : (
-                <p className="vazio">Sem sensores de temperatura disponíveis</p>
-              )}
-            </section>
           )}
-        </section>
-      )}
 
-      {/* Histórico / Gráfico (carregado via React.lazy) */}
-      <section className="cartao">
-        <h2>Histórico (últimos 60 minutos)</h2>
-        <Suspense fallback={<p className="vazio">Carregando gráfico...</p>}>
-          <GraficoCpuRam amostras={historico} />
-        </Suspense>
-      </section>
-
-      {/* Rede */}
-      {metricas && metricas.rede.length > 0 && (
-        <section className="cartao">
-          <h2>Rede</h2>
-          <div className="grade-metricas">
-            {metricas.rede.map((iface: InterfaceRede) => (
-              <section key={iface.nome} className="cartao metrica rede">
-                <h3>{iface.nome}</h3>
-                <div className="detalhe">
-                  ↓ {formatarBytes(iface.rx_bps)}/s &nbsp;|&nbsp; ↑{' '}
-                  {formatarBytes(iface.tx_bps)}/s
+          {/* Desempenho */}
+          {abaAtiva === 'desempenho' && metricas && (
+            <div className="grade-desempenho">
+              <Card classe="card-detalhe">
+                <div className="cabecalho-detalhe">
+                  <h3 className="titulo-detalhe">CPU</h3>
+                  <span className="valor-detalhe">
+                    {metricas.cpu.total.toFixed(1)}%
+                  </span>
                 </div>
-              </section>
-            ))}
-          </div>
-        </section>
-      )}
+                <div className="nucleos-grid">
+                  {metricas.cpu.nucleos.map((uso, i) => (
+                    <div key={i} className="nucleo-item">
+                      <span className="rotulo-nucleo">Núcleo {i}</span>
+                      <span className="uso-nucleo">{uso.toFixed(1)}%</span>
+                    </div>
+                  ))}
+                </div>
+                <div className="carga-media">
+                  <span className="rotulo-carga">Carga média:</span>
+                  <span className="valor-carga">
+                    {metricas.carga.map((c) => c.toFixed(2)).join(', ')}
+                  </span>
+                </div>
+              </Card>
 
-      {/* Discos */}
-      {metricas && metricas.discos.length > 0 && (
-        <section className="cartao">
-          <h2>Discos</h2>
-          <div className="grade-metricas">
-            {metricas.discos.map((d: MetricaDisco) => {
-              const pct = d.total > 0 ? (d.usado / d.total) * 100 : 0;
-              return (
-                <section key={d.montagem} className="cartao metrica disco">
-                  <h3>{d.montagem}</h3>
-                  <div className="valor-grande">{pct.toFixed(1)}%</div>
-                  <div className="detalhe">
-                    {formatarBytes(d.usado)} / {formatarBytes(d.total)}
+              <Card classe="card-detalhe">
+                <div className="cabecalho-detalhe">
+                  <h3 className="titulo-detalhe">RAM</h3>
+                  <span className="valor-detalhe">{ramPct.toFixed(1)}%</span>
+                </div>
+                <div className="info-memoria">
+                  <div className="linha-memoria">
+                    <span className="rotulo-mem">Usada</span>
+                    <span className="valor-mem">
+                      {formatarBytes(metricas.ram.usado)}
+                    </span>
                   </div>
-                </section>
-              );
-            })}
-          </div>
-        </section>
-      )}
-
-      {/* Alertas ativos */}
-      {alertas.length > 0 && (
-        <section className="cartao alertas">
-          <h2>Alertas Ativos</h2>
-          <ul className="lista-alertas">
-            {alertas.map((a) => (
-              <li key={a.id} className="alerta-item">
-                <strong>{a.tipo}</strong> ({a.alvo}): {a.valor.toFixed(1)} — desde{' '}
-                {new Date(a.inicio * 1000).toLocaleString('pt-BR')}
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-
-      {/* Processos */}
-      <section className="cartao">
-        <div className="cabecale-processo">
-          <h2>Processos</h2>
-          <div className="busca-ordenacao">
-            <input
-              type="text"
-              placeholder="Buscar processo ou usuário..."
-              value={termoBusca}
-              onChange={(e) => setTermoBusca(e.target.value)}
-              className="input-busca"
-            />
-            <div className="ordenacao">
-              <button
-                className={`btn-ordem ${ordenacao === 'cpu' && direcao === 'desc' ? 'ativo' : ''}`}
-                onClick={() => {
-                  if (ordenacao === 'cpu') setDirecao(direcao === 'desc' ? 'asc' : 'desc');
-                  else { setOrdenacao('cpu'); setDirecao('desc'); }
-                }}
-              >
-                CPU {ordenacao === 'cpu' ? (direcao === 'desc' ? '▼' : '▲') : ''}
-              </button>
-              <button
-                className={`btn-ordem ${ordenacao === 'ram' && direcao === 'desc' ? 'ativo' : ''}`}
-                onClick={() => {
-                  if (ordenacao === 'ram') setDirecao(direcao === 'desc' ? 'asc' : 'desc');
-                  else { setOrdenacao('ram'); setDirecao('desc'); }
-                }}
-              >
-                RAM {ordenacao === 'ram' ? (direcao === 'desc' ? '▼' : '▲') : ''}
-              </button>
+                  <div className="linha-memoria">
+                    <span className="rotulo-mem">Total</span>
+                    <span className="valor-mem">
+                      {formatarBytes(metricas.ram.total)}
+                    </span>
+                  </div>
+                  <div className="linha-memoria">
+                    <span className="rotulo-mem">Swap usada</span>
+                    <span className="valor-mem">
+                      {formatarBytes(metricas.swap.usado)}
+                    </span>
+                  </div>
+                  <div className="linha-memoria">
+                    <span className="rotulo-mem">Swap total</span>
+                    <span className="valor-mem">
+                      {formatarBytes(metricas.swap.total)}
+                    </span>
+                  </div>
+                </div>
+              </Card>
             </div>
-            <button className="botao" onClick={carregarProcessos}>
-              Atualizar
-            </button>
-          </div>
-        </div>
-        <table className="tabela-processos">
-          <thead>
-            <tr>
-              <th>PID</th>
-              <th>Nome</th>
-              <th>Usuário</th>
-              <th>Estado</th>
-              <th>CPU</th>
-              <th>RAM</th>
-            </tr>
-          </thead>
-          <tbody>
-            {processosOrdenados.slice(0, 50).map((p) => (
-              <tr key={p.pid}>
-                <td>{p.pid}</td>
-                <td>{p.nome}</td>
-                <td>{p.usuario}</td>
-                <td>{p.estado}</td>
-                <td>{p.cpu.toFixed(1)}%</td>
-                <td>{formatarBytes(p.ram)}</td>
-              </tr>
-            ))}
-            {processosOrdenados.length === 0 && (
-              <tr>
-                <td colSpan={6} className="vazio">Nenhum processo encontrado</td>
-              </tr>
-            )}
-            {processosOrdenados.length > 50 && (
-              <tr>
-                <td colSpan={6} className="vazio">
-                  Mostrando os 50 primeiros de {processosOrdenados.length} processos
-                </td>
-              </tr>
-            )}
-          </tbody>
-        </table>
-      </section>
-    </main>
+          )}
+
+          {/* Armazenamento */}
+          {abaAtiva === 'armazenamento' && metricas && (
+            <div className="grade-armazenamento">
+              {metricas.discos.length > 0 ? (
+                <Table
+                  colunas={[
+                    { chave: 'montagem', rotulo: 'Montagem', largura: '200px' },
+                    { chave: 'uso', rotulo: 'Uso', largura: '120px' },
+                    { chave: 'detalhe', rotulo: 'Usado / Total', largura: '200px' },
+                  ]}
+                  linhas={metricas.discos.map((d) => {
+                    const pct = d.total > 0 ? (d.usado / d.total) * 100 : 0;
+                    return {
+                      id: d.montagem,
+                      celulas: {
+                        montagem: d.montagem,
+                        uso: (
+                          <StatusBadge
+                            variante={pct > 90 ? 'error' : pct > 75 ? 'warn' : 'ok'}
+                            rotulo={`${pct.toFixed(1)}%`}
+                          />
+                        ),
+                        detalhe: `${formatarBytes(d.usado)} / ${formatarBytes(d.total)}`,
+                      },
+                    };
+                  })}
+                />
+              ) : (
+                <EmptyState
+                  mensagem="Nenhum disco detectado"
+                  icone={<HardDrive size={24} />}
+                />
+              )}
+            </div>
+          )}
+
+          {/* Rede */}
+          {abaAtiva === 'rede' && metricas && (
+            <div className="grade-rede">
+              {metricas.rede.length > 0 ? (
+                <Table
+                  colunas={[
+                    { chave: 'interface', rotulo: 'Interface', largura: '150px' },
+                    { chave: 'ip', rotulo: 'IP', largura: '150px' },
+                    { chave: 'rx', rotulo: 'Recebendo', largura: '150px' },
+                    { chave: 'tx', rotulo: 'Enviando', largura: '150px' },
+                  ]}
+                  linhas={metricas.rede.map((iface) => ({
+                    id: iface.nome,
+                    celulas: {
+                      interface: iface.nome,
+                      ip: iface.ip ?? '—',
+                      rx: `${formatarBytes(iface.rx_bps)}/s`,
+                      tx: `${formatarBytes(iface.tx_bps)}/s`,
+                    },
+                  }))}
+                />
+              ) : (
+                <EmptyState
+                  mensagem="Nenhuma interface de rede detectada"
+                  icone={<Network size={24} />}
+                />
+              )}
+            </div>
+          )}
+
+          {/* Processos */}
+          {abaAtiva === 'processos' && (
+            <div className="grade-processos">
+              <div className="cabecalho-processos">
+                <Input
+                  id="busca-processos"
+                  label="Buscar processo"
+                  placeholder="Nome ou usuário..."
+                  valor={termoBusca}
+                  onChange={setTermoBusca}
+                  icone={<Terminal size={16} />}
+                />
+                <div className="ordenacao-processos">
+                  <button
+                    className={`btn-ordem ${
+                      ordenacao === 'cpu' && direcao === 'desc' ? 'ativa' : ''
+                    }`}
+                    onClick={() => {
+                      if (ordenacao === 'cpu') setDirecao(direcao === 'desc' ? 'asc' : 'desc');
+                      else { setOrdenacao('cpu'); setDirecao('desc'); }
+                    }}
+                  >
+                    CPU {ordenacao === 'cpu' ? (direcao === 'desc' ? '▼' : '▲') : ''}
+                  </button>
+                  <button
+                    className={`btn-ordem ${
+                      ordenacao === 'ram' && direcao === 'desc' ? 'ativa' : ''
+                    }`}
+                    onClick={() => {
+                      if (ordenacao === 'ram') setDirecao(direcao === 'desc' ? 'asc' : 'desc');
+                      else { setOrdenacao('ram'); setDirecao('desc'); }
+                    }}
+                  >
+                    RAM {ordenacao === 'ram' ? (direcao === 'desc' ? '▼' : '▲') : ''}
+                  </button>
+                  <button
+                    className={`btn-ordem ${
+                      ordenacao === 'pid' && direcao === 'desc' ? 'ativa' : ''
+                    }`}
+                    onClick={() => {
+                      if (ordenacao === 'pid') setDirecao(direcao === 'desc' ? 'asc' : 'desc');
+                      else { setOrdenacao('pid'); setDirecao('desc'); }
+                    }}
+                  >
+                    PID {ordenacao === 'pid' ? (direcao === 'desc' ? '▼' : '▲') : ''}
+                  </button>
+                </div>
+              </div>
+              {processos.length === 0 ? (
+                <EmptyState
+                  mensagem="Nenhum processo encontrado"
+                  icone={<Terminal size={24} />}
+                />
+              ) : (
+                <Table
+                  colunas={[
+                    { chave: 'pid', rotulo: 'PID', largura: '80px' },
+                    { chave: 'nome', rotulo: 'Nome', largura: '200px' },
+                    { chave: 'usuario', rotulo: 'Usuário', largura: '120px' },
+                    { chave: 'estado', rotulo: 'Estado', largura: '100px' },
+                    { chave: 'cpu', rotulo: 'CPU%', largura: '80px' },
+                    { chave: 'ram', rotulo: 'RAM', largura: '120px' },
+                  ]}
+                  linhas={processosOrdenados.slice(0, 50).map((p) => ({
+                    id: p.pid,
+                    celulas: {
+                      pid: p.pid,
+                      nome: p.nome,
+                      usuario: p.usuario,
+                      estado: p.estado,
+                      cpu: `${p.cpu.toFixed(1)}`,
+                      ram: formatarBytes(p.ram),
+                    },
+                  }))}
+                />
+              )}
+              {processos.length > 50 && (
+                <p className="texto-limite">
+                  Mostrando os 50 primeiros de {processos.length} processos
+                </p>
+              )}
+            </div>
+          )}
+        </>
+      )}
+    </div>
   );
+}
+
+/** Formata bytes em KiB, MiB, GiB (apenas na interface). */
+function formatarBytes(bytes: number): string {
+  if (bytes === 0) return '0 B';
+  const k = 1024;
+  const tamanhos = ['B', 'KiB', 'MiB', 'GiB', 'TiB'];
+  const i = Math.floor(Math.log(bytes) / Math.log(k));
+  const valor = parseFloat((bytes / Math.pow(k, i)).toFixed(2));
+  return `${valor} ${tamanhos[i]}`;
 }
