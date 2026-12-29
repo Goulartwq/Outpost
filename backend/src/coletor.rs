@@ -1,12 +1,17 @@
-use crate::modelos::{MetricaCpu, MetricaDisco, MetricaMemoria, MetricaSwap, Metricas};
+use crate::modelos::{
+    InterfaceRede, MetricaCpu, MetricaDisco, MetricaMemoria, MetricaProcesso, MetricaSwap, Metricas,
+};
 use chrono::{DateTime, Utc};
 use std::time::Duration;
-use sysinfo::System;
+use sysinfo::{ProcessesToUpdate, System};
 use tokio::sync::watch;
 use tracing::{info, warn};
 
 /// Intervalo entre coleta de CPU, RAM e swap (2 segundos).
 const INTERVALO_COLETA_SEGUNDOS: u64 = 2;
+
+/// Intervalo entre coleta de processos (5 segundos).
+const INTERVALO_PROCESSOS_SEGUNDOS: u64 = 5;
 
 /// Executa a tarefa única de coleta.
 /// Lê sysinfo e publica o resultado no canal `watch`.
@@ -14,18 +19,20 @@ const INTERVALO_COLETA_SEGUNDOS: u64 = 2;
 pub async fn executar_coletor(rx_tx: watch::Sender<Metricas>) {
     info!("Iniciando coletor de metricas (sysinfo)");
 
-    // Cria uma única instância de System, mantida viva durante toda a execução.
-    // Isso é importante para CPU: sysinfo precisa de duas leituras para calcular
-    // a porcentagem de uso. A primeira leitura não vale.
     let mut sys = System::new_all().expect("falha ao inicializar sysinfo");
+
+    // Contador para controlar intervalo de coleta de processos.
+    let mut contador_processos = 0u64;
 
     // Primeira leitura para "aquecer" os counters de CPU (não vale para uso).
     sys.refresh_cpu_all();
     sys.refresh_memory();
-    sys.refresh_all(); // inclui discos
+    sys.refresh_all();
     tokio::time::sleep(Duration::from_secs(INTERVALO_COLETA_SEGUNDOS)).await;
 
     loop {
+        let inicio_ciclo = std::time::Instant::now();
+
         // Atualiza os dados do sistema.
         sys.refresh_cpu_all();
         sys.refresh_memory();
@@ -41,7 +48,7 @@ pub async fn executar_coletor(rx_tx: watch::Sender<Metricas>) {
             nucleos.iter().sum::<f32>() / nucleos.len() as f32
         };
 
-        // Carga media (1, 5, 15 minutos) - funcao associada de System.
+        // Carga media (1, 5, 15 minutos).
         let carga = System::load_average().unwrap_or_default();
 
         // ----- RAM -----
@@ -53,12 +60,23 @@ pub async fn executar_coletor(rx_tx: watch::Sender<Metricas>) {
         let swap_total = sys.total_swap();
         let swap_usado = sys.used_swap();
 
-        // ----- Discos -----
-        // sysinfo nesta versao nao expoe discos diretamente via System::disks().
-        // Deixamos vazio na etapa 2; a preenchimento completo vem na etapa 3.
+        // ----- Discos (não disponível nesta versão do sysinfo) -----
         let discos: Vec<MetricaDisco> = Vec::new();
 
-        // Temperaturas: sem sensor na etapa 2, devolve None.
+        // ----- Rede (não disponível nesta versão do sysinfo) -----
+        let rede: Vec<InterfaceRede> = Vec::new();
+
+        // ----- Processos (a cada 5s) -----
+        contador_processos += 1;
+        let processos: Vec<MetricaProcesso> =
+            if contador_processos * INTERVALO_COLETA_SEGUNDOS >= INTERVALO_PROCESSOS_SEGUNDOS {
+                contador_processos = 0;
+                coletar_processos(&mut sys)
+            } else {
+                Vec::new()
+            };
+
+        // ----- Temperaturas (não disponível nesta versão do sysinfo) -----
         let temperaturas: Option<Vec<f32>> = None;
 
         let metricas = Metricas {
@@ -77,16 +95,44 @@ pub async fn executar_coletor(rx_tx: watch::Sender<Metricas>) {
                 usado: swap_usado,
             },
             discos,
+            rede,
+            processos,
             temperaturas,
         };
 
-        // Publica no canal watch. Se houver erro (receiver foi descartado),
-        // apenas loga e continua.
         if rx_tx.send(metricas.clone()).is_err() {
             warn!("Nenhum receptor escutando o canal de metricas");
         }
 
         // Aguarda o próximo ciclo de coleta.
-        tokio::time::sleep(Duration::from_secs(INTERVALO_COLETA_SEGUNDOS)).await;
+        let decorrido = inicio_ciclo.elapsed();
+        if decorrido < Duration::from_secs(INTERVALO_COLETA_SEGUNDOS) {
+            tokio::time::sleep(Duration::from_secs(INTERVALO_COLETA_SEGUNDOS) - decorrido).await;
+        }
     }
+}
+
+/// Coleta processos (PID, nome, usuario, estado, CPU, RAM).
+fn coletar_processos(sys: &mut System) -> Vec<MetricaProcesso> {
+    sys.refresh_processes(ProcessesToUpdate::All, true);
+    let mut lista: Vec<MetricaProcesso> = sys
+        .processes()
+        .iter()
+        .map(|(pid, proc)| MetricaProcesso {
+            pid: pid.as_u32() as i32,
+            nome: proc.name().to_string_lossy().to_string(),
+            usuario: "desconhecido".to_string(),
+            estado: format!("{:?}", proc.status()),
+            cpu: proc.cpu_usage(),
+            ram: proc.memory(),
+        })
+        .collect();
+
+    // Ordena por CPU decrescente para facilitar a leitura.
+    lista.sort_by(|a, b| {
+        b.cpu
+            .partial_cmp(&a.cpu)
+            .unwrap_or(std::cmp::Ordering::Equal)
+    });
+    lista
 }

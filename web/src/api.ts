@@ -1,4 +1,5 @@
 import type { Metricas } from './tipos';
+import type { MetricaProcesso } from './tipos';
 
 const BASE = '/api';
 
@@ -16,6 +17,14 @@ export async function getMetrics() {
     throw new Error(`Erro ${resposta.status} ao buscar /api/metrics`);
   }
   return resposta.json();
+}
+
+export async function getProcesses() {
+  const resposta = await fetch(`${BASE}/processes`);
+  if (!resposta.ok) {
+    throw new Error(`Erro ${resposta.status} ao buscar /api/processes`);
+  }
+  return resposta.json() as Promise<MetricaProcesso[]>;
 }
 
 export type MetricaEventHandler = (metricas: Metricas) => void;

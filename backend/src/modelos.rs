@@ -28,19 +28,7 @@ pub struct HealthResponse {
     pub ultima_coleta: Option<DateTime<Utc>>,
 }
 
-/// --- Structs de metricas do sistema (espelho do que a API retorna) ---
-
-#[derive(Serialize, Clone, Debug)]
-pub struct Metricas {
-    pub coletado_em: DateTime<Utc>,
-    pub cpu: MetricaCpu,
-    pub carga: [f64; 3],
-    pub ram: MetricaMemoria,
-    pub swap: MetricaSwap,
-    pub discos: Vec<MetricaDisco>,
-    pub temperaturas: Option<Vec<f32>>,
-}
-
+/// Structs individuais de metricas.
 #[derive(Serialize, Clone, Debug)]
 pub struct MetricaCpu {
     pub total: f32,
@@ -64,4 +52,37 @@ pub struct MetricaDisco {
     pub montagem: String,
     pub total: u64,
     pub usado: u64,
+}
+
+/// Processo do sistema (somente leitura, sem linha de comando nem variaveis de ambiente).
+#[derive(Serialize, Clone, Debug)]
+pub struct MetricaProcesso {
+    pub pid: i32,
+    pub nome: String,
+    pub usuario: String,
+    pub estado: String,
+    pub cpu: f32,
+    pub ram: u64,
+}
+
+/// Interface de rede com bytes por segundo.
+#[derive(Serialize, Clone, Debug)]
+pub struct InterfaceRede {
+    pub nome: String,
+    pub rx_bps: u64,
+    pub tx_bps: u64,
+}
+
+/// Atualiza Metricas para incluir rede e processos.
+#[derive(Serialize, Clone, Debug)]
+pub struct Metricas {
+    pub coletado_em: DateTime<Utc>,
+    pub cpu: MetricaCpu,
+    pub carga: [f64; 3],
+    pub ram: MetricaMemoria,
+    pub swap: MetricaSwap,
+    pub discos: Vec<MetricaDisco>,
+    pub rede: Vec<InterfaceRede>,
+    pub processos: Vec<MetricaProcesso>,
+    pub temperaturas: Option<Vec<f32>>,
 }

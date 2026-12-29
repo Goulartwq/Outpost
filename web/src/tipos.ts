@@ -28,6 +28,21 @@ export interface MetricaDisco {
   usado: number;
 }
 
+export interface InterfaceRede {
+  nome: string;
+  rx_bps: number;
+  tx_bps: number;
+}
+
+export interface MetricaProcesso {
+  pid: number;
+  nome: string;
+  usuario: string;
+  estado: string;
+  cpu: number;
+  ram: number;
+}
+
 export interface Metricas {
   coletado_em: string;
   cpu: MetricaCpu;
@@ -35,5 +50,7 @@ export interface Metricas {
   ram: MetricaMemoria;
   swap: MetricaSwap;
   discos: MetricaDisco[];
+  rede: InterfaceRede[];
+  processos: MetricaProcesso[];
   temperaturas: number[] | null;
 }

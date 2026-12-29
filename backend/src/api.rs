@@ -12,7 +12,7 @@ use tokio::sync::{RwLock, watch};
 use tokio_stream::{Stream, StreamExt, wrappers::WatchStream};
 use tracing::info;
 
-use crate::modelos::{AppState, HealthResponse, Metricas};
+use crate::modelos::{AppState, HealthResponse, MetricaProcesso, Metricas};
 
 /// Hosts permitidos (segurança: só aceita requisições do próprio localhost)
 const HOST_PERMITIDO_1: &str = "127.0.0.1:7878";
@@ -44,6 +44,7 @@ pub fn router(state: Arc<ApiState>) -> Router {
     Router::new()
         .route("/api/health", get(health))
         .route("/api/metrics", get(metrics))
+        .route("/api/processes", get(processes))
         .route("/api/stream", get(stream))
         .with_state(state)
 }
@@ -85,6 +86,23 @@ async fn metrics(
 
     let ultima = state.metrica_rx.borrow().clone();
     Ok(Json(ultima))
+}
+
+/// Rota GET /api/processes
+/// Retorna a lista de processos (PID, nome, usuário, estado, CPU, RAM).
+async fn processes(
+    State(state): State<Arc<ApiState>>,
+    headers: HeaderMap,
+) -> Result<Json<Vec<MetricaProcesso>>, (StatusCode, Json<serde_json::Value>)> {
+    if !host_valido(&headers) {
+        return Err((
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "erro": "Host inválido" })),
+        ));
+    }
+
+    let ultima = state.metrica_rx.borrow().clone();
+    Ok(Json(ultima.processos))
 }
 
 /// Rota GET /api/stream

@@ -40,6 +40,8 @@ async fn main() -> Result<()> {
         ram: modelos::MetricaMemoria { total: 0, usado: 0 },
         swap: modelos::MetricaSwap { total: 0, usado: 0 },
         discos: vec![],
+        rede: vec![],
+        processos: vec![],
         temperaturas: None,
     });
 
