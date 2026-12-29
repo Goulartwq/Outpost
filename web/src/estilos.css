@@ -743,6 +743,197 @@ body {
   /* A largura da sidebar já é gerenciada pelo CSS do próprio componente */
 }
 
+/* ============================================================
+   Tela: Provedores — Fase 3
+   ============================================================ */
+
+.busca-provedores {
+  margin-bottom: var(--espaco-16);
+}
+
+.linha-provedor {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espaco-4);
+}
+
+.nome-provedor {
+  font-weight: 600;
+  color: var(--text);
+}
+
+.id-provedor {
+  font-size: var(--texto-12);
+  font-family: var(--fonte-mono);
+  color: var(--text-2);
+}
+
+.contagem-modelos {
+  font-size: var(--texto-13);
+  font-family: var(--fonte-mono);
+  color: var(--text-2);
+}
+
+.acoes-provedor {
+  display: flex;
+  gap: var(--espaco-6);
+}
+
+/* Drawer de provedor */
+.conteudo-drawer-provedor {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espaco-16);
+}
+
+.info-drawer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espaco-10);
+}
+
+.linha-info {
+  display: flex;
+  align-items: baseline;
+  gap: var(--espaco-12);
+}
+
+.rotulo-info {
+  font-size: var(--texto-12);
+  font-weight: 600;
+  color: var(--text-2);
+  min-width: 80px;
+}
+
+.valor-info {
+  font-size: var(--texto-13);
+  color: var(--text);
+}
+
+.mono {
+  font-family: var(--fonte-mono);
+}
+
+.abas-drawer {
+  display: flex;
+  gap: var(--espaco-4);
+  border-bottom: 1px solid var(--border);
+  margin-bottom: var(--espaco-16);
+  overflow-x: auto;
+}
+
+.botao-aba-drawer {
+  padding: var(--espaco-8) var(--espaco-12);
+  font-size: var(--texto-12);
+  font-weight: 600;
+  color: var(--text-2);
+  background: transparent;
+  border: none;
+  border-bottom: 2px solid transparent;
+  cursor: pointer;
+  transition: all var(--transicao-rapida) ease;
+  white-space: nowrap;
+}
+
+.botao-aba-drawer:hover {
+  color: var(--text);
+}
+
+.botao-aba-drawer.ativa {
+  color: var(--accent);
+  border-bottom-color: var(--accent);
+}
+
+.secao-drawer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espaco-12);
+}
+
+.titulo-secao {
+  font-size: var(--texto-14);
+  font-weight: 600;
+  color: var(--text);
+  margin: 0;
+  border-bottom: 1px solid var(--border);
+  padding-bottom: var(--espaco-8);
+}
+
+.grade-metricas-drawer {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: var(--espaco-12);
+}
+
+.card-conexao {
+  background-color: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--raio-card);
+  padding: var(--espaco-16);
+  display: flex;
+  flex-direction: column;
+  gap: var(--espaco-12);
+}
+
+.indicador-conexao {
+  display: flex;
+  align-items: center;
+  gap: var(--espaco-8);
+}
+
+.ponto-conexao {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.ponto-conexao.conectado {
+  background-color: var(--ok);
+  box-shadow: 0 0 8px var(--ok);
+}
+
+.ponto-conexao.desconectado {
+  background-color: var(--text-off);
+}
+
+.lista-modelos {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--espaco-6);
+}
+
+.item-modelo {
+  font-size: var(--texto-13);
+  font-family: var(--fonte-mono);
+  color: var(--text);
+  padding: var(--espaco-8) var(--espaco-12);
+  background-color: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--raio-controle);
+}
+
+.vazio-drawer {
+  font-size: var(--texto-13);
+  color: var(--text-2);
+  font-style: italic;
+}
+
+.card-diagnostico {
+  background-color: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--raio-card);
+  padding: var(--espaco-16);
+}
+
+.texto-diagnostico {
+  font-size: var(--texto-13);
+  color: var(--text-2);
+  line-height: 1.6;
+}
+
 /* Utilitários */
 .linha-fina {
   border: none;
