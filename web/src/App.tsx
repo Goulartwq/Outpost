@@ -7,6 +7,7 @@ import Provedores from './telas/Provedores';
 import Rede from './telas/Rede';
 import Configuracoes from './telas/Configuracoes';
 import Polaris from './telas/Polaris';
+import ProjetosAtividades from './telas/ProjetosAtividades';
 import Login from './telas/Login';
 import BarraLateral from './componentes/BarraLateral';
 import ErrorBoundary from './componentes/ErrorBoundary';
@@ -50,6 +51,8 @@ export default function App() {
             <Rede />
           ) : pagina === 'polaris' ? (
             <Polaris />
+          ) : pagina === 'projetos' || pagina === 'atividades' ? (
+            <ProjetosAtividades />
           ) : (
             <Configuracoes />
           )}

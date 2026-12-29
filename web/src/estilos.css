@@ -1587,6 +1587,59 @@ body {
   color: var(--text-off);
 }
 
+/* ============================================================
+   Tela: Projetos e atividades — Fase 8
+   ============================================================ */
+
+.abas-projetos {
+  display: flex;
+  gap: var(--espaco-4);
+  border-bottom: 1px solid var(--border);
+  margin-bottom: var(--espaco-16);
+  overflow-x: auto;
+}
+
+.botao-aba-projetos {
+  padding: var(--espaco-10) var(--espaco-16);
+  font-size: var(--texto-13);
+  font-weight: 600;
+  color: var(--text-2);
+  background: transparent;
+  border: none;
+  border-bottom: 2px solid transparent;
+  cursor: pointer;
+  transition: all var(--transicao-rapida) ease;
+  white-space: nowrap;
+}
+
+.botao-aba-projetos:hover {
+  color: var(--text);
+}
+
+.botao-aba-projetos.ativa {
+  color: var(--accent);
+  border-bottom-color: var(--accent);
+}
+
+.secao-projetos,
+.secao-atividades {
+  min-width: 0;
+}
+
+.cabecala-secao,
+.cabecala-filtros {
+  display: flex;
+  gap: var(--espaco-12);
+  margin-bottom: var(--espaco-16);
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.grupo-filtro {
+  flex: 1;
+  min-width: 200px;
+}
+
 /* Utilitários */
 .linha-fina {
   border: none;
