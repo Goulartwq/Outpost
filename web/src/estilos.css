@@ -608,6 +608,141 @@ body {
   margin-bottom: var(--espaco-16);
 }
 
+/* ============================================================
+   Layout — Fase 2
+   ============================================================ */
+
+.app-layout {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  overflow: hidden;
+}
+
+.app-conteudo {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.page-content {
+  flex: 1;
+  padding: var(--espaco-24);
+  overflow-y: auto;
+  background-color: var(--bg);
+}
+
+/* Ajuste do page-header para o novo layout */
+.page-header {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espaco-12);
+  padding: var(--espaco-16) var(--espaco-24);
+  background-color: var(--bg-2);
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+
+.conteudo-header {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espaco-4);
+  flex: 1;
+}
+
+.titulo-bloco {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espaco-4);
+}
+
+.titulo-bloco h1 {
+  font-size: var(--texto-20);
+  font-weight: 600;
+  color: var(--text);
+  letter-spacing: -0.02em;
+  margin: 0;
+}
+
+.breadcrumb-wrapper {
+  display: flex;
+  align-items: center;
+  gap: var(--espaco-6);
+  font-size: var(--texto-12);
+  color: var(--text-off);
+}
+
+.breadcrumb-wrapper a {
+  color: var(--text-2);
+  text-decoration: none;
+}
+
+.breadcrumb-wrapper a:hover {
+  color: var(--text);
+}
+
+.breadcrumb-wrapper .separador {
+  color: var(--text-off);
+}
+
+.acoes-header {
+  display: flex;
+  gap: var(--espaco-8);
+  flex-shrink: 0;
+}
+
+/* Drawer overlay */
+.drawer-overlay {
+  position: fixed;
+  inset: 0;
+  background-color: rgba(17, 25, 35, 0.6);
+  backdrop-filter: blur(4px);
+  z-index: 50;
+}
+
+.app-drawer {
+  position: fixed;
+  top: 0;
+  right: 0;
+  width: 440px;
+  height: 100vh;
+  background-color: var(--surface-2);
+  border-left: 1px solid var(--border);
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  box-shadow: -4px 0 12px rgba(0, 0, 0, 0.3);
+}
+
+.drawer-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--espaco-16) var(--espaco-20);
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+
+.drawer-titulo {
+  font-size: var(--texto-16);
+  font-weight: 600;
+  color: var(--text);
+  margin: 0;
+}
+
+.drawer-conteudo {
+  flex: 1;
+  overflow-y: auto;
+  padding: var(--espaco-20);
+}
+
+/* Ajuste: quando a sidebar está recolhida, o conteúdo deve ocupar o espaço */
+.app-sidebar.collapsed ~ .app-conteudo {
+  /* A largura da sidebar já é gerenciada pelo CSS do próprio componente */
+}
+
 /* Utilitários */
 .linha-fina {
   border: none;
