@@ -1,23 +1,45 @@
-import { LayoutDashboard, Monitor, Terminal, Menu, X } from 'lucide-react';
+import {
+  LayoutDashboard,
+  Monitor,
+  Terminal,
+  Menu,
+  X,
+  LogOut,
+  Banknote,
+  Server,
+} from 'lucide-react';
 import { useMenuState } from '../hooks/useMenuState';
 import ItemMenu from './ItemMenu';
 
+type Pagina = 'inicio' | 'meupc' | 'sistema' | 'uso' | 'provedores';
+
 /** Itens de navegação disponíveis (só telas já implementadas). */
-const ITENS_MENU = [
-  { label: 'Início', id: 'inicio', Icon: LayoutDashboard },
-  { label: 'Meu PC', id: 'meupc', Icon: Monitor },
-  { label: 'Sistema', id: 'sistema', Icon: Terminal },
+const ITENS_MENU_BASE = [
+  { label: 'Início', id: 'inicio' as Pagina, Icon: LayoutDashboard },
+  { label: 'Meu PC', id: 'meupc' as Pagina, Icon: Monitor },
+  { label: 'Sistema', id: 'sistema' as Pagina, Icon: Terminal },
 ] as const;
 
-/** Barra lateral recolhível com menu de navegação. */
+/** Itens que aparecem somente após autenticação no 9Router. */
+const ITENS_MENU_IA = [
+  { label: 'Uso', id: 'uso' as Pagina, Icon: Banknote },
+  { label: 'Provedores', id: 'provedores' as Pagina, Icon: Server },
+] as const;
+
 export default function BarraLateral({
   paginaAtual,
   onNavegar,
+  autenticado,
+  onLogout,
 }: {
-  paginaAtual: 'inicio' | 'meupc' | 'sistema';
-  onNavegar: (pagina: 'inicio' | 'meupc' | 'sistema') => void;
+  paginaAtual: Pagina;
+  onNavegar: (pagina: Pagina) => void;
+  autenticado: boolean;
+  onLogout: () => void;
 }) {
   const { aberta, alternar } = useMenuState();
+
+  const itens = autenticado ? [...ITENS_MENU_BASE, ...ITENS_MENU_IA] : ITENS_MENU_BASE;
 
   return (
     <aside className={`barra-lateral ${aberta ? 'aberta' : 'fechada'}`}>
@@ -32,7 +54,7 @@ export default function BarraLateral({
 
       {/* Lista de itens do menu */}
       <nav className="menu-lista">
-        {ITENS_MENU.map((item) => (
+        {itens.map((item) => (
           <ItemMenu
             key={item.id}
             Icon={item.Icon}
@@ -43,6 +65,18 @@ export default function BarraLateral({
           />
         ))}
       </nav>
+
+      {/* Botão de sair (só quando autenticado) */}
+      {autenticado && (
+        <button
+          className="item-menu"
+          onClick={onLogout}
+          title="Sair do 9Router"
+        >
+          <span className="icone-menu"><LogOut size={20} /></span>
+          {!aberta && <span className="texto-menu">Sair</span>}
+        </button>
+      )}
     </aside>
   );
 }

@@ -1,12 +1,15 @@
 use axum::{
     Json, Router,
-    extract::{Query, State},
-    http::{HeaderMap, StatusCode},
+    body::Body,
+    extract::{Path, Query, State},
+    http::{HeaderMap, Response, StatusCode},
     response::sse::{Event, Sse},
-    routing::get,
+    routing::{get, post},
 };
+use bytes::Bytes;
+use reqwest::Client;
 use serde::Deserialize;
-use serde_json::json;
+use serde_json::{Value, json};
 use std::convert::Infallible;
 use std::pin::Pin;
 use std::sync::Arc;
@@ -21,7 +24,7 @@ use crate::{
     banco,
     modelos::{
         AlertaResposta, AlertsResponse, AmostraHistoricoResponse, AppState, HealthResponse,
-        HistoryResponse, Metricas,
+        HistoryResponse, Metricas, NineLoginResponse,
     },
 };
 
@@ -56,6 +59,8 @@ pub struct ApiState {
     pub gerenciador_alertas: Arc<tokio::sync::Mutex<GerenciadorAlertas>>,
     /// Numero de clientes conectados ao SSE. Usado para decidir se coleta processos.
     pub clientes_conectados: Arc<AtomicUsize>,
+    /// Cliente HTTP usado para fazer proxy das requisicoes ao 9Router.
+    pub nine_client: Client,
 }
 
 impl ApiState {
@@ -64,6 +69,7 @@ impl ApiState {
         metrica_rx: watch::Receiver<Metricas>,
         banco: rusqlite::Connection,
         gerenciador_alertas: GerenciadorAlertas,
+        nine_client: Client,
     ) -> Self {
         Self {
             app,
@@ -71,6 +77,7 @@ impl ApiState {
             banco: Arc::new(tokio::sync::Mutex::new(banco)),
             gerenciador_alertas: Arc::new(tokio::sync::Mutex::new(gerenciador_alertas)),
             clientes_conectados: Arc::new(AtomicUsize::new(0)),
+            nine_client,
         }
     }
 }
@@ -97,6 +104,9 @@ impl<S> Drop for ClienteContadorSse<S> {
     }
 }
 
+/// Endereço base do 9Router (somente localhost, porta 49374).
+const NINE_ROUTER_BASE: &str = "http://127.0.0.1:49374";
+
 /// Monta o roteador da API com todas as rotas definidas.
 pub fn router(state: Arc<ApiState>) -> Router {
     Router::new()
@@ -106,6 +116,26 @@ pub fn router(state: Arc<ApiState>) -> Router {
         .route("/api/history", get(history))
         .route("/api/alerts", get(alerts))
         .route("/api/stream", get(stream))
+        // --- Proxy para o 9Router (só o Rust fala com o 9Router) ---
+        .route("/api/nine/auth/login/password", post(nine_login))
+        .route("/api/nine/auth/logout", post(nine_logout))
+        .route("/api/nine/providers", get(nine_providers))
+        .route(
+            "/api/nine/providers/:provider_id/usage",
+            get(nine_provider_usage),
+        )
+        .route(
+            "/api/nine/providers/:provider_id/models",
+            get(nine_provider_models),
+        )
+        .route("/api/nine/usage/summary", get(nine_usage_summary))
+        .route("/api/nine/usage/daily", get(nine_usage_daily))
+        .route("/api/nine/usage/models", get(nine_usage_models))
+        .route("/api/nine/sessions", get(nine_sessions))
+        .route(
+            "/api/nine/sessions/:session_id/terminate",
+            post(nine_terminate_session),
+        )
         .with_state(state)
 }
 
@@ -346,4 +376,233 @@ pub async fn processar_alertas(
     }
     drop(banco);
     acoes
+}
+
+// ============================================================
+// Proxy para o 9Router (só o Rust fala com o 9Router).
+// ============================================================
+
+/// Encaminha uma requisicao GET para o 9Router e repassa a resposta bruta.
+async fn proxy_get(
+    client: &Client,
+    caminho: &str,
+    headers: &HeaderMap,
+) -> Result<Response<Body>, (StatusCode, Json<Value>)> {
+    let url = format!("{}{}", NINE_ROUTER_BASE, caminho);
+    let req = if let Some(auth) = headers.get("authorization") {
+        client.get(url).header("authorization", auth.clone())
+    } else {
+        client.get(url)
+    };
+    let resp = req.send().await.map_err(|e| {
+        (
+            StatusCode::BAD_GATEWAY,
+            Json(json!({ "erro": format!("9Router indisponível: {}", e) })),
+        )
+    })?;
+    let status = resp.status();
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/json")
+        .to_string();
+    let body = resp.bytes().await.map_err(|e| {
+        (
+            StatusCode::BAD_GATEWAY,
+            Json(json!({ "erro": format!("erro ao ler resposta do 9Router: {}", e) })),
+        )
+    })?;
+    Response::builder()
+        .status(status)
+        .header("content-type", content_type)
+        .body(Body::from(body))
+        .map_err(|e| {
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(json!({ "erro": e.to_string() })),
+            )
+        })
+}
+
+/// Encaminha uma requisicao POST para o 9Router e repassa a resposta bruta.
+async fn proxy_post(
+    client: &Client,
+    caminho: &str,
+    headers: &HeaderMap,
+    corpo: Bytes,
+) -> Result<Response<Body>, (StatusCode, Json<Value>)> {
+    let url = format!("{}{}", NINE_ROUTER_BASE, caminho);
+    let req = if let Some(auth) = headers.get("authorization") {
+        client.post(url).body(corpo.clone()).header("authorization", auth.clone())
+    } else {
+        client.post(url).body(corpo.clone())
+    };
+    let resp = req.send().await.map_err(|e| {
+        (
+            StatusCode::BAD_GATEWAY,
+            Json(json!({ "erro": format!("9Router indisponível: {}", e) })),
+        )
+    })?;
+    let status = resp.status();
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/json")
+        .to_string();
+    let body = resp.bytes().await.map_err(|e| {
+        (
+            StatusCode::BAD_GATEWAY,
+            Json(json!({ "erro": format!("erro ao ler resposta do 9Router: {}", e) })),
+        )
+    })?;
+    Response::builder()
+        .status(status)
+        .header("content-type", content_type)
+        .body(Body::from(body))
+        .map_err(|e| {
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(json!({ "erro": e.to_string() })),
+            )
+        })
+}
+
+/// POST /api/nine/auth/login/password
+async fn nine_login(
+    State(state): State<Arc<ApiState>>,
+    headers: HeaderMap,
+    corpo: Bytes,
+) -> Result<Json<NineLoginResponse>, (StatusCode, Json<Value>)> {
+    let url = format!("{}/api/auth/login/password", NINE_ROUTER_BASE);
+    let req = if let Some(auth) = headers.get("authorization") {
+        state.nine_client.post(url).body(corpo.clone()).header("authorization", auth.clone())
+    } else {
+        state.nine_client.post(url).body(corpo)
+    };
+    let resp = req.send().await.map_err(|e| {
+        (
+            StatusCode::BAD_GATEWAY,
+            Json(json!({ "erro": format!("9Router indisponível: {}", e) })),
+        )
+    })?;
+    if !resp.status().is_success() {
+        return Err((
+            resp.status(),
+            Json(json!({ "erro": "Login falhou no 9Router" })),
+        ));
+    }
+    let value: Value = resp.json().await.map_err(|e| {
+        (
+            StatusCode::BAD_GATEWAY,
+            Json(json!({ "erro": format!("erro ao ler resposta do 9Router: {}", e) })),
+        )
+    })?;
+    let token = value.get("token").and_then(|v| v.as_str()).ok_or_else(|| {
+        (
+            StatusCode::BAD_GATEWAY,
+            Json(json!({ "erro": "9Router nao retornou token" })),
+        )
+    })?;
+    Ok(Json(NineLoginResponse {
+        token: token.to_string(),
+    }))
+}
+
+/// POST /api/nine/auth/logout
+async fn nine_logout(
+    State(state): State<Arc<ApiState>>,
+    headers: HeaderMap,
+) -> Result<Response<Body>, (StatusCode, Json<Value>)> {
+    proxy_post(
+        &state.nine_client,
+        "/api/auth/logout",
+        &headers,
+        Bytes::new(),
+    )
+    .await
+}
+
+/// GET /api/nine/providers
+async fn nine_providers(
+    State(state): State<Arc<ApiState>>,
+    headers: HeaderMap,
+) -> Result<Response<Body>, (StatusCode, Json<Value>)> {
+    proxy_get(&state.nine_client, "/api/providers", &headers).await
+}
+
+/// GET /api/nine/providers/:provider_id/usage
+async fn nine_provider_usage(
+    Path(provider_id): Path<String>,
+    State(state): State<Arc<ApiState>>,
+    headers: HeaderMap,
+) -> Result<Response<Body>, (StatusCode, Json<Value>)> {
+    proxy_get(
+        &state.nine_client,
+        &format!("/api/providers/{}/usage", provider_id),
+        &headers,
+    )
+    .await
+}
+
+/// GET /api/nine/providers/:provider_id/models
+async fn nine_provider_models(
+    Path(provider_id): Path<String>,
+    State(state): State<Arc<ApiState>>,
+    headers: HeaderMap,
+) -> Result<Response<Body>, (StatusCode, Json<Value>)> {
+    proxy_get(
+        &state.nine_client,
+        &format!("/api/providers/{}/models", provider_id),
+        &headers,
+    )
+    .await
+}
+
+/// GET /api/nine/usage/summary
+async fn nine_usage_summary(
+    State(state): State<Arc<ApiState>>,
+    headers: HeaderMap,
+) -> Result<Response<Body>, (StatusCode, Json<Value>)> {
+    proxy_get(&state.nine_client, "/api/usage/summary", &headers).await
+}
+
+/// GET /api/nine/usage/daily
+async fn nine_usage_daily(
+    State(state): State<Arc<ApiState>>,
+    headers: HeaderMap,
+) -> Result<Response<Body>, (StatusCode, Json<Value>)> {
+    proxy_get(&state.nine_client, "/api/usage/daily", &headers).await
+}
+
+/// GET /api/nine/usage/models
+async fn nine_usage_models(
+    State(state): State<Arc<ApiState>>,
+    headers: HeaderMap,
+) -> Result<Response<Body>, (StatusCode, Json<Value>)> {
+    proxy_get(&state.nine_client, "/api/usage/models", &headers).await
+}
+
+/// GET /api/nine/sessions
+async fn nine_sessions(
+    State(state): State<Arc<ApiState>>,
+    headers: HeaderMap,
+) -> Result<Response<Body>, (StatusCode, Json<Value>)> {
+    proxy_get(&state.nine_client, "/api/sessions", &headers).await
+}
+
+/// POST /api/nine/sessions/:session_id/terminate
+async fn nine_terminate_session(
+    Path(session_id): Path<String>,
+    State(state): State<Arc<ApiState>>,
+    headers: HeaderMap,
+) -> Result<Response<Body>, (StatusCode, Json<Value>)> {
+    proxy_post(
+        &state.nine_client,
+        &format!("/api/sessions/{}/terminate", session_id),
+        &headers,
+        Bytes::new(),
+    )
+    .await
 }

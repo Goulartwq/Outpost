@@ -483,3 +483,99 @@ h1 {
 .tabela-htop tr.linha-processo td:nth-child(5) {
   font-variant-numeric: tabular-nums;
 }
+
+/* --- Etapa C: tela de login do 9Router --- */
+.tela-login {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 100vh;
+  padding: 1.5rem;
+}
+
+.login-card {
+  width: 100%;
+  max-width: 400px;
+  background-color: var(--fundo-barra-lateral);
+  border: 1px solid var(--borda);
+  border-radius: 10px;
+  padding: 2rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.login-header {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.login-header h1 {
+  font-size: 1.5rem;
+  margin: 0;
+}
+
+.login-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.label {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--texto-suave);
+}
+
+.input-senha {
+  padding: 0.625rem 0.875rem;
+  font-size: 1rem;
+  border: 1px solid var(--borda);
+  border-radius: 6px;
+  background-color: var(--fundo-conteudo);
+  color: var(--texto);
+  width: 100%;
+}
+
+.input-senha::placeholder {
+  color: var(--texto-suave);
+}
+
+.input-senha:focus {
+  outline: none;
+  border-color: var(--destaque);
+}
+
+.botao-login {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  width: 100%;
+  padding: 0.75rem 1rem;
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--texto);
+  background-color: var(--fundo-barra-lateral);
+  border: 1px solid var(--borda);
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.botao-login:hover:not(:disabled) {
+  background-color: var(--item-ativo);
+}
+
+.botao-login:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.aviso {
+  font-size: 0.8rem;
+  color: var(--texto-suave);
+  text-align: center;
+  line-height: 1.4;
+}

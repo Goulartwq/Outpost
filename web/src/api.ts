@@ -1,7 +1,16 @@
 import type { Metricas } from './tipos';
 import type { MetricaProcesso } from './tipos';
 import type { HistoryResponse } from './tipos';
-import type { AlertsResponse } from './tipos';
+import type {
+  AlertsResponse,
+  NineLoginResponse,
+  Provedor,
+  ProvedorUso,
+  Sessao,
+  UsoDiario,
+  UsoModelo,
+  UsoResumo,
+} from './tipos';
 
 const BASE = '/api';
 
@@ -43,6 +52,94 @@ export async function getAlerts() {
     throw new Error(`Erro ${resposta.status} ao buscar /api/alerts`);
   }
   return resposta.json() as Promise<AlertsResponse>;
+}
+
+/* ========== 9Router (via proxy do backend em /api/nine/*) ========== */
+
+export async function nineLogin(password: string) {
+  const r = await fetch(`${BASE}/nine/auth/login/password`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ password }),
+  });
+  if (!r.ok) throw new Error(`Login falhou: ${r.status}`);
+  return r.json() as Promise<NineLoginResponse>;
+}
+
+export async function nineProviders(token: string) {
+  const r = await fetch(`${BASE}/nine/providers`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  if (!r.ok) throw new Error(`Provedores falhou: ${r.status}`);
+  return r.json() as Promise<Provedor[]>;
+}
+
+export async function nineProviderUsage(token: string, providerId: string) {
+  const r = await fetch(
+    `${BASE}/nine/providers/${encodeURIComponent(providerId)}/usage`,
+    { headers: { Authorization: `Bearer ${token}` } },
+  );
+  if (!r.ok) throw new Error(`Uso do provedor falhou: ${r.status}`);
+  return r.json() as Promise<ProvedorUso>;
+}
+
+export async function nineProviderModels(token: string, providerId: string) {
+  const r = await fetch(
+    `${BASE}/nine/providers/${encodeURIComponent(providerId)}/models`,
+    { headers: { Authorization: `Bearer ${token}` } },
+  );
+  if (!r.ok) throw new Error(`Modelos falhou: ${r.status}`);
+  return r.json() as Promise<string[]>;
+}
+
+export async function nineUsageSummary(token: string) {
+  const r = await fetch(`${BASE}/nine/usage/summary`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  if (!r.ok) throw new Error(`Resumo de uso falhou: ${r.status}`);
+  return r.json() as Promise<UsoResumo>;
+}
+
+export async function nineUsageDaily(token: string) {
+  const r = await fetch(`${BASE}/nine/usage/daily`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  if (!r.ok) throw new Error(`Uso diário falhou: ${r.status}`);
+  return r.json() as Promise<UsoDiario[]>;
+}
+
+export async function nineUsageModels(token: string) {
+  const r = await fetch(`${BASE}/nine/usage/models`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  if (!r.ok) throw new Error(`Uso por modelo falhou: ${r.status}`);
+  return r.json() as Promise<UsoModelo[]>;
+}
+
+export async function nineSessions(token: string) {
+  const r = await fetch(`${BASE}/nine/sessions`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  if (!r.ok) throw new Error(`Sessões falhou: ${r.status}`);
+  return r.json() as Promise<Sessao[]>;
+}
+
+export async function nineTerminateSession(token: string, sessionId: string) {
+  const r = await fetch(
+    `${BASE}/nine/sessions/${encodeURIComponent(sessionId)}/terminate`,
+    { method: 'POST', headers: { Authorization: `Bearer ${token}` } },
+  );
+  if (!r.ok) throw new Error(`Encerrar sessão falhou: ${r.status}`);
+  return r.json();
+}
+
+export async function nineLogout(token: string) {
+  const r = await fetch(`${BASE}/nine/auth/logout`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  if (!r.ok) throw new Error(`Logout falhou: ${r.status}`);
+  return r.json();
 }
 
 export type MetricaEventHandler = (metricas: Metricas) => void;

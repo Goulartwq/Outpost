@@ -111,6 +111,14 @@ pub struct AlertsResponse {
     pub ultimos: Vec<AlertaResposta>,
 }
 
+/// Resposta do login no 9Router (via proxy).
+#[derive(Serialize, Clone, Debug)]
+pub struct NineLoginResponse {
+    pub token: String,
+}
+
+
+
 #[derive(Serialize, Clone, Debug)]
 pub struct AlertaResposta {
     pub id: i64,

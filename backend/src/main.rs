@@ -14,6 +14,8 @@ use banco::{CAMINHO_BANCO, abrir_banco};
 use coletor::executar_coletor;
 use modelos::AppState;
 
+use reqwest::Client;
+
 mod alertas;
 mod api;
 mod banco;
@@ -66,12 +68,16 @@ async fn main() -> Result<()> {
     // Gerenciador de alertas (estado em memória).
     let gerenciador_alertas = GerenciadorAlertas::novo();
 
-    // Estado da API (app + receiver de metricas + banco + gerenciador de alertas).
+    // Cliente HTTP para proxy das requisicoes ao 9Router.
+    let nine_client = Client::new();
+
+    // Estado da API (app + receiver de metricas + banco + gerenciador de alertas + cliente 9Router).
     let api_state = Arc::new(ApiState::new(
         app_state.clone(),
         metrica_rx,
         banco,
         gerenciador_alertas,
+        nine_client,
     ));
 
     // --- Tarefa 1: coleta de metricas (publica no canal watch a cada 2s) ---

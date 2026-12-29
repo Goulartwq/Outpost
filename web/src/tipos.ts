@@ -82,3 +82,63 @@ export interface AlertsResponse {
   ativos: AlertaResposta[];
   ultimos: AlertaResposta[];
 }
+
+/* ========== 9Router (via proxy do backend) ========== */
+
+export interface NineLoginResponse {
+  token: string;
+}
+
+export type StatusProvedor = 'ativo' | 'inativo' | 'erro';
+
+export interface Provedor {
+  id: string;
+  nome: string;
+  estado: StatusProvedor;
+  modelos: string[];
+  habilitado: boolean;
+}
+
+export interface ProvedorUso {
+  provedor_id: string;
+  provedor_nome: string;
+  tokens_entrada: number;
+  tokens_saida: number;
+  pedidos: number;
+  custo_estimado: number;
+}
+
+export interface UsoResumo {
+  total_tokens_entrada: number;
+  total_tokens_saida: number;
+  total_pedidos: number;
+  custo_estimado_total: number;
+  por_provedor: ProvedorUso[];
+  atualizado_em: string;
+}
+
+export interface UsoDiario {
+  data: string;
+  tokens_entrada: number;
+  tokens_saida: number;
+  pedidos: number;
+  custo_estimado: number;
+}
+
+export interface UsoModelo {
+  modelo: string;
+  provedor: string;
+  tokens_entrada: number;
+  tokens_saida: number;
+  pedidos: number;
+  custo_estimado: number;
+}
+
+export interface Sessao {
+  id: string;
+  provedor: string;
+  modelo: string;
+  iniciada_em: string;
+  ultima_atividade: string;
+  estado: string;
+}
