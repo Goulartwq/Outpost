@@ -18,7 +18,7 @@ import type {
   UsoResumo,
 } from './tipos';
 
-const BASE = '/api';
+const BASE = import.meta.env.DEV ? '/api' : 'http://127.0.0.1:7878/api';
 
 export async function getHealth() {
   const resposta = await fetch(`${BASE}/health`);

@@ -131,11 +131,11 @@ pub fn router(state: Arc<ApiState>) -> Router {
         .route("/api/nine/auth/logout", post(nine_logout))
         .route("/api/nine/providers", get(nine_providers))
         .route(
-            "/api/nine/providers/:provider_id/usage",
+            "/api/nine/providers/{provider_id}/usage",
             get(nine_provider_usage),
         )
         .route(
-            "/api/nine/providers/:provider_id/models",
+            "/api/nine/providers/{provider_id}/models",
             get(nine_provider_models),
         )
         .route("/api/nine/usage/summary", get(nine_usage_summary))
@@ -143,7 +143,7 @@ pub fn router(state: Arc<ApiState>) -> Router {
         .route("/api/nine/usage/models", get(nine_usage_models))
         .route("/api/nine/sessions", get(nine_sessions))
         .route(
-            "/api/nine/sessions/:session_id/terminate",
+            "/api/nine/sessions/{session_id}/terminate",
             post(nine_terminate_session),
         )
         // --- Rede: estado de serviços e interfaces ---
@@ -156,7 +156,7 @@ pub fn router(state: Arc<ApiState>) -> Router {
         // --- Backup do 9Router ---
         .route("/api/backup", get(backup_listar))
         .route("/api/backup", post(backup_criar))
-        .route("/api/backup/:arquivo", delete(backup_deletar))
+        .route("/api/backup/{arquivo}", delete(backup_deletar))
         .with_state(state)
 }
 
@@ -560,7 +560,7 @@ async fn nine_providers(
     proxy_get(&state.nine_client, "/api/providers", &headers).await
 }
 
-/// GET /api/nine/providers/:provider_id/usage
+/// GET /api/nine/providers/{provider_id}/usage
 async fn nine_provider_usage(
     Path(provider_id): Path<String>,
     State(state): State<Arc<ApiState>>,
@@ -574,7 +574,7 @@ async fn nine_provider_usage(
     .await
 }
 
-/// GET /api/nine/providers/:provider_id/models
+/// GET /api/nine/providers/{provider_id}/models
 async fn nine_provider_models(
     Path(provider_id): Path<String>,
     State(state): State<Arc<ApiState>>,
@@ -620,7 +620,7 @@ async fn nine_sessions(
     proxy_get(&state.nine_client, "/api/sessions", &headers).await
 }
 
-/// POST /api/nine/sessions/:session_id/terminate
+/// POST /api/nine/sessions/{session_id}/terminate
 async fn nine_terminate_session(
     Path(session_id): Path<String>,
     State(state): State<Arc<ApiState>>,
@@ -993,7 +993,7 @@ async fn backup_criar(
     }
 }
 
-/// DELETE /api/backup/:arquivo
+/// DELETE /api/backup/{arquivo}
 async fn backup_deletar(
     Path(arquivo): Path<String>,
     State(_state): State<Arc<ApiState>>,
