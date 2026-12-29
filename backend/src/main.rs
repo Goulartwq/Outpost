@@ -1,8 +1,10 @@
 use anyhow::Result;
 use axum::serve;
 use std::net::SocketAddr;
+use std::path::PathBuf;
 use std::sync::Arc;
 use tokio::sync::{RwLock, watch};
+use tower_http::services::{ServeDir, ServeFile};
 use tracing::{Level, info};
 use tracing_subscriber::FmtSubscriber;
 
@@ -73,7 +75,10 @@ async fn main() -> Result<()> {
     ));
 
     // --- Tarefa 1: coleta de metricas (publica no canal watch a cada 2s) ---
-    let coletor_handle = tokio::spawn(executar_coletor(metrica_tx.clone()));
+    let coletor_handle = tokio::spawn(executar_coletor(
+        metrica_tx.clone(),
+        api_state.clientes_conectados.clone(),
+    ));
 
     // --- Tarefa 2: grava historico a cada minuto e limpa >7 dias ---
     let api_state_historico = api_state.clone();
@@ -127,6 +132,17 @@ async fn main() -> Result<()> {
 
     // Monta o roteador com as rotas da API.
     let app = router(api_state);
+
+    // Serve os arquivos estáticos do frontend (web/dist) e faz fallback para
+    // index.html em rotas nao encontradas (SPA single-page application).
+    let dist_dir =
+        std::fs::canonicalize(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../web/dist"))
+            .expect("nao foi possível encontrar web/dist");
+    info!("Servindo arquivos estáticos de: {}", dist_dir.display());
+    let serve_dir = ServeDir::new(&dist_dir)
+        .append_index_html_on_directories(true)
+        .not_found_service(ServeFile::new(dist_dir.join("index.html")));
+    let app = app.fallback_service(serve_dir);
 
     // Endereço: apenas localhost, porta 7878 (conforme especificação de segurança).
     let addr = SocketAddr::from(([127, 0, 0, 1], 7878));

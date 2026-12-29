@@ -8,7 +8,10 @@ use axum::{
 use serde::Deserialize;
 use serde_json::json;
 use std::convert::Infallible;
+use std::pin::Pin;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::task::{Context, Poll};
 use tokio::sync::{RwLock, watch};
 use tokio_stream::{Stream, StreamExt, wrappers::WatchStream};
 use tracing::{info, warn};
@@ -51,6 +54,8 @@ pub struct ApiState {
     pub metrica_rx: watch::Receiver<Metricas>,
     pub banco: Arc<tokio::sync::Mutex<rusqlite::Connection>>,
     pub gerenciador_alertas: Arc<tokio::sync::Mutex<GerenciadorAlertas>>,
+    /// Numero de clientes conectados ao SSE. Usado para decidir se coleta processos.
+    pub clientes_conectados: Arc<AtomicUsize>,
 }
 
 impl ApiState {
@@ -65,7 +70,30 @@ impl ApiState {
             metrica_rx,
             banco: Arc::new(tokio::sync::Mutex::new(banco)),
             gerenciador_alertas: Arc::new(tokio::sync::Mutex::new(gerenciador_alertas)),
+            clientes_conectados: Arc::new(AtomicUsize::new(0)),
         }
+    }
+}
+
+/// Wrapper ao stream de SSE que decrementa o contador de clientes conectados
+/// quando o stream e droppado (cliente desconectou).
+struct ClienteContadorSse<S> {
+    inner: S,
+    contador: Arc<AtomicUsize>,
+}
+
+impl<S: Stream> Stream for ClienteContadorSse<S> {
+    type Item = S::Item;
+
+    fn poll_next(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<Self::Item>> {
+        let this = unsafe { self.get_unchecked_mut() };
+        unsafe { Pin::new_unchecked(&mut this.inner).poll_next(cx) }
+    }
+}
+
+impl<S> Drop for ClienteContadorSse<S> {
+    fn drop(&mut self) {
+        self.contador.fetch_sub(1, Ordering::SeqCst);
     }
 }
 
@@ -265,12 +293,21 @@ async fn stream(
 
     info!("Cliente conectou ao SSE /api/stream");
 
+    // Incrementa o contador de clientes conectados.
+    state.clientes_conectados.fetch_add(1, Ordering::SeqCst);
+
     let stream_metricas = WatchStream::new(state.metrica_rx.clone()).map(|metrica| {
         let json = serde_json::to_string(&metrica).unwrap_or_else(|_| "{}".to_string());
         Ok::<_, Infallible>(Event::default().event("metrics").data(json))
     });
 
-    Ok(Sse::new(stream_metricas).keep_alive(
+    // Wrappa o stream para decrementar o contador quando o cliente desconectar.
+    let stream_com_contador = ClienteContadorSse {
+        inner: stream_metricas,
+        contador: Arc::clone(&state.clientes_conectados),
+    };
+
+    Ok(Sse::new(stream_com_contador).keep_alive(
         axum::response::sse::KeepAlive::new()
             .interval(std::time::Duration::from_secs(15))
             .text("keep-alive"),

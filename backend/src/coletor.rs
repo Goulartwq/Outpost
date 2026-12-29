@@ -2,6 +2,8 @@ use crate::modelos::{
     InterfaceRede, MetricaCpu, MetricaDisco, MetricaMemoria, MetricaProcesso, MetricaSwap, Metricas,
 };
 use chrono::{DateTime, Utc};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 use sysinfo::{ProcessesToUpdate, System};
 use tokio::sync::watch;
@@ -16,7 +18,12 @@ const INTERVALO_PROCESSOS_SEGUNDOS: u64 = 5;
 /// Executa a tarefa única de coleta.
 /// Lê sysinfo e publica o resultado no canal `watch`.
 /// Os pedidos HTTP apenas leem o último valor publicado.
-pub async fn executar_coletor(rx_tx: watch::Sender<Metricas>) {
+/// Processos só são coletados quando houver ao menos um cliente conectado ao SSE,
+/// conforme exigido pela especicao (leveza: sem cliente, sem coleta de processos).
+pub async fn executar_coletor(
+    rx_tx: watch::Sender<Metricas>,
+    clientes_conectados: Arc<AtomicUsize>,
+) {
     info!("Iniciando coletor de metricas (sysinfo)");
 
     let mut sys = System::new_all().expect("falha ao inicializar sysinfo");
@@ -66,15 +73,20 @@ pub async fn executar_coletor(rx_tx: watch::Sender<Metricas>) {
         // ----- Rede (não disponível nesta versão do sysinfo) -----
         let rede: Vec<InterfaceRede> = Vec::new();
 
-        // ----- Processos (a cada 5s) -----
-        contador_processos += 1;
-        let processos: Vec<MetricaProcesso> =
-            if contador_processos * INTERVALO_COLETA_SEGUNDOS >= INTERVALO_PROCESSOS_SEGUNDOS {
-                contador_processos = 0;
-                coletar_processos(&mut sys)
-            } else {
-                Vec::new()
-            };
+        // ----- Processos (a cada 5s, so se houver cliente conectado) -----
+        let tem_cliente = clientes_conectados.load(Ordering::SeqCst) > 0;
+        let processos: Vec<MetricaProcesso> = if tem_cliente
+            && contador_processos * INTERVALO_COLETA_SEGUNDOS >= INTERVALO_PROCESSOS_SEGUNDOS
+        {
+            contador_processos = 0;
+            coletar_processos(&mut sys)
+        } else {
+            // Avança o contador so quando nao coleta, para manter o ciclo de 5s.
+            if tem_cliente {
+                contador_processos += 1;
+            }
+            Vec::new()
+        };
 
         // ----- Temperaturas (não disponível nesta versão do sysinfo) -----
         let temperaturas: Option<Vec<f32>> = None;

@@ -1,4 +1,8 @@
-#![allow(clippy::too_many_arguments, clippy::collapsible_if, clippy::empty_line_after_doc_comments)]
+#![allow(
+    clippy::too_many_arguments,
+    clippy::collapsible_if,
+    clippy::empty_line_after_doc_comments
+)]
 
 use crate::modelos::Metricas;
 use std::collections::HashMap;
