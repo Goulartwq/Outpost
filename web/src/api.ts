@@ -64,6 +64,18 @@ export async function getProcesses() {
 }
 
 /* ------------------------------------------------------------------ */
+/* Log de erro do frontend (diagnóstico via backend Tauri)            */
+/* ------------------------------------------------------------------ */
+
+export async function logErroFrontend(mensagem: string, stack?: string) {
+  if (IS_DEV) {
+    console.error(`ERRO FRONTEND: ${mensagem}`, stack ?? '');
+    return;
+  }
+  return apiInvoke('frontend_log', { mensagem, stack });
+}
+
+/* ------------------------------------------------------------------ */
 /* Histórico                                                          */
 /* ------------------------------------------------------------------ */
 
@@ -326,12 +338,14 @@ export function conectarSSE(onMetrica: MetricaEventHandler): { cancelar: () => v
   }
 
   // Em produção (Tauri): ouve o evento "metrics" emitido pelo backend embutido.
-  // O listen() retorna uma Promise<Unsubscribe>; guardamos a função de cancelar
-  // para remover o listener ao sair da tela (evita acúmulo de listeners ao navegar).
-  let unsubscribe: (() => void) | null = null;
+  // O listen() retorna uma Promise<Unsubscribe> que resolve de forma assíncrona.
+  // Precisamos garantir que o unsubscribe seja chamado mesmo se cancelar() for
+  // invocado antes da promise resolver (caso comum ao navegar entre telas).
   let cancelado = false;
+  let unsubscribe: (() => void) | null = null;
+  let listenResolvido = false;
 
-  listen('metrics', (evento) => {
+  const listenPromise = listen('metrics', (evento) => {
     if (cancelado) return;
     try {
       const metricas: Metricas = JSON.parse(evento.payload as string);
@@ -339,8 +353,15 @@ export function conectarSSE(onMetrica: MetricaEventHandler): { cancelar: () => v
     } catch (e) {
       console.error('Erro ao processar evento Tauri metrics:', e);
     }
-  }).then(u => {
-    if (!cancelado) {
+  });
+
+  // Quando o listen resolver, capturamos o unsubscribe ou cancelamos imediatamente.
+  listenPromise.then((u) => {
+    listenResolvido = true;
+    if (cancelado) {
+      // Já foi cancelado antes de resolver: desfaz a inscrição agora.
+      u();
+    } else {
       unsubscribe = u;
     }
   });
@@ -348,9 +369,11 @@ export function conectarSSE(onMetrica: MetricaEventHandler): { cancelar: () => v
   return {
     cancelar: () => {
       cancelado = true;
-      if (unsubscribe) {
+      if (listenResolvido && unsubscribe) {
         unsubscribe();
       }
+      // Se ainda não resolveu, o .then() acima chamará u() ao resolver
+      // (como cancelado=true, ele fará o unsubscribe).
     }
   };
 }

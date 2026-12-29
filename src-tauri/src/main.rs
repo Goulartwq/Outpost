@@ -206,6 +206,7 @@ fn main() {
             commands::system_health,
             commands::system_metrics,
             commands::system_processes,
+            commands::frontend_log,
             // Histórico
             commands::history_get,
             // Alertas

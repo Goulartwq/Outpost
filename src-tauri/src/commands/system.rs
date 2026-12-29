@@ -34,3 +34,9 @@ pub async fn system_processes(
         .clone()
         .processos)
 }
+
+/// Comando: frontend_log — recebe logs de erro do frontend para diagnóstico.
+#[tauri::command]
+pub async fn frontend_log(mensagem: String, stack: Option<String>) {
+    tracing::error!("ERRO FRONTEND: {} {}", mensagem, stack.unwrap_or_default());
+}
