@@ -18,222 +18,322 @@ import type {
   UsoResumo,
 } from './tipos';
 
-const BASE = import.meta.env.DEV ? '/api' : 'http://127.0.0.1:7878/api';
+import { invoke } from '@tauri-apps/api/core';
+import { listen } from '@tauri-apps/api/event';
+
+const IS_DEV = import.meta.env.DEV;
+const BASE = 'http://127.0.0.1:7878/api';
+
+/* ------------------------------------------------------------------ */
+/* Helper: escolhe entre fetch (dev) e invoke (produção Tauri)        */
+/* ------------------------------------------------------------------ */
+
+async function apiFetch<T>(caminho: string, opts?: RequestInit): Promise<T> {
+  const resposta = await fetch(`${BASE}${caminho}`, opts);
+  if (!resposta.ok) {
+    throw new Error(`Erro ${resposta.status} ao buscar ${caminho}`);
+  }
+  return resposta.json() as Promise<T>;
+}
+
+async function apiInvoke<T>(comando: string, args?: Record<string, unknown>): Promise<T> {
+  return invoke<T>(comando, args);
+}
+
+async function apiCall<T>(comando: string, caminho: string, args?: Record<string, unknown>, opts?: RequestInit): Promise<T> {
+  if (IS_DEV) {
+    return apiFetch<T>(caminho, opts);
+  }
+  return apiInvoke<T>(comando, args);
+}
+
+/* ------------------------------------------------------------------ */
+/* Sistema                                                            */
+/* ------------------------------------------------------------------ */
 
 export async function getHealth() {
-  const resposta = await fetch(`${BASE}/health`);
-  if (!resposta.ok) {
-    throw new Error(`Erro ${resposta.status} ao buscar /api/health`);
-  }
-  return resposta.json();
+  return apiCall('system_health', '/health');
 }
 
 export async function getMetrics() {
-  const resposta = await fetch(`${BASE}/metrics`);
-  if (!resposta.ok) {
-    throw new Error(`Erro ${resposta.status} ao buscar /api/metrics`);
-  }
-  return resposta.json();
+  return apiCall('system_metrics', '/metrics');
 }
 
 export async function getProcesses() {
-  const resposta = await fetch(`${BASE}/processes`);
-  if (!resposta.ok) {
-    throw new Error(`Erro ${resposta.status} ao buscar /api/processes`);
-  }
-  return resposta.json() as Promise<MetricaProcesso[]>;
+  return apiCall<MetricaProcesso[]>('system_processes', '/processes');
 }
+
+/* ------------------------------------------------------------------ */
+/* Histórico                                                          */
+/* ------------------------------------------------------------------ */
 
 export async function getHistory(minutos = 60) {
-  const resposta = await fetch(`${BASE}/history?minutos=${minutos}`);
-  if (!resposta.ok) {
-    throw new Error(`Erro ${resposta.status} ao buscar /api/history`);
+  if (IS_DEV) {
+    return apiFetch<HistoryResponse>(`/history?minutos=${minutos}`);
   }
-  return resposta.json() as Promise<HistoryResponse>;
+  return apiInvoke<HistoryResponse>('history_get', { minutos });
 }
+
+/* ------------------------------------------------------------------ */
+/* Alertas                                                            */
+/* ------------------------------------------------------------------ */
 
 export async function getAlerts() {
-  const resposta = await fetch(`${BASE}/alerts`);
-  if (!resposta.ok) {
-    throw new Error(`Erro ${resposta.status} ao buscar /api/alerts`);
-  }
-  return resposta.json() as Promise<AlertsResponse>;
+  return apiCall('alerts_get', '/alerts');
 }
 
-/* ========== 9Router (via proxy do backend em /api/nine/*) ========== */
+/* ------------------------------------------------------------------ */
+/* Autenticação (sem senha — Enter para entrar)                       */
+/* ------------------------------------------------------------------ */
 
-export async function nineLogin(password: string) {
-  const r = await fetch(`${BASE}/nine/auth/login/password`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ password }),
-  });
-  if (!r.ok) throw new Error(`Login falhou: ${r.status}`);
-  return r.json() as Promise<NineLoginResponse>;
+export async function login(_senha?: string) {
+  if (IS_DEV) {
+    const r = await fetch(`${BASE}/nine/auth/login/password`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ password: _senha ?? '' }),
+    });
+    if (!r.ok) throw new Error(`Login falhou: ${r.status}`);
+    return r.json() as Promise<NineLoginResponse>;
+  }
+  return apiInvoke<NineLoginResponse>('auth_login');
+}
+
+/* ------------------------------------------------------------------ */
+/* 9Router (via proxy do backend / comandos Tauri)                    */
+/* ------------------------------------------------------------------ */
+
+function headersComToken(token: string): Record<string, string> {
+  return { Authorization: `Bearer ${token}` };
 }
 
 export async function nineProviders(token: string) {
-  const r = await fetch(`${BASE}/nine/providers`, {
-    headers: { Authorization: `Bearer ${token}` },
-  });
-  if (!r.ok) throw new Error(`Provedores falhou: ${r.status}`);
-  return r.json() as Promise<Provedor[]>;
+  if (IS_DEV) {
+    const r = await fetch(`${BASE}/nine/providers`, {
+      headers: headersComToken(token),
+    });
+    if (!r.ok) throw new Error(`Provedores falhou: ${r.status}`);
+    return r.json() as Promise<Provedor[]>;
+  }
+  return apiInvoke<Provedor[]>('nine_providers', { token });
 }
 
 export async function nineProviderUsage(token: string, providerId: string) {
-  const r = await fetch(
-    `${BASE}/nine/providers/${encodeURIComponent(providerId)}/usage`,
-    { headers: { Authorization: `Bearer ${token}` } },
-  );
-  if (!r.ok) throw new Error(`Uso do provedor falhou: ${r.status}`);
-  return r.json() as Promise<ProvedorUso>;
+  if (IS_DEV) {
+    const r = await fetch(
+      `${BASE}/nine/providers/${encodeURIComponent(providerId)}/usage`,
+      { headers: headersComToken(token) },
+    );
+    if (!r.ok) throw new Error(`Uso do provedor falhou: ${r.status}`);
+    return r.json() as Promise<ProvedorUso>;
+  }
+  return apiInvoke<ProvedorUso>('nine_provider_usage', {
+    provider_id: providerId,
+    token,
+  });
 }
 
 export async function nineProviderModels(token: string, providerId: string) {
-  const r = await fetch(
-    `${BASE}/nine/providers/${encodeURIComponent(providerId)}/models`,
-    { headers: { Authorization: `Bearer ${token}` } },
-  );
-  if (!r.ok) throw new Error(`Modelos falhou: ${r.status}`);
-  return r.json() as Promise<string[]>;
+  if (IS_DEV) {
+    const r = await fetch(
+      `${BASE}/nine/providers/${encodeURIComponent(providerId)}/models`,
+      { headers: headersComToken(token) },
+    );
+    if (!r.ok) throw new Error(`Modelos falhou: ${r.status}`);
+    return r.json() as Promise<string[]>;
+  }
+  return apiInvoke<string[]>('nine_provider_models', {
+    provider_id: providerId,
+    token,
+  });
 }
 
 export async function nineUsageSummary(token: string) {
-  const r = await fetch(`${BASE}/nine/usage/summary`, {
-    headers: { Authorization: `Bearer ${token}` },
-  });
-  if (!r.ok) throw new Error(`Resumo de uso falhou: ${r.status}`);
-  return r.json() as Promise<UsoResumo>;
+  if (IS_DEV) {
+    const r = await fetch(`${BASE}/nine/usage/summary`, {
+      headers: headersComToken(token),
+    });
+    if (!r.ok) throw new Error(`Resumo de uso falhou: ${r.status}`);
+    return r.json() as Promise<UsoResumo>;
+  }
+  return apiInvoke<UsoResumo>('nine_usage_summary', { token });
 }
 
 export async function nineUsageDaily(token: string) {
-  const r = await fetch(`${BASE}/nine/usage/daily`, {
-    headers: { Authorization: `Bearer ${token}` },
-  });
-  if (!r.ok) throw new Error(`Uso diário falhou: ${r.status}`);
-  return r.json() as Promise<UsoDiario[]>;
+  if (IS_DEV) {
+    const r = await fetch(`${BASE}/nine/usage/daily`, {
+      headers: headersComToken(token),
+    });
+    if (!r.ok) throw new Error(`Uso diário falhou: ${r.status}`);
+    return r.json() as Promise<UsoDiario[]>;
+  }
+  return apiInvoke<UsoDiario[]>('nine_usage_daily', { token });
 }
 
 export async function nineUsageModels(token: string) {
-  const r = await fetch(`${BASE}/nine/usage/models`, {
-    headers: { Authorization: `Bearer ${token}` },
-  });
-  if (!r.ok) throw new Error(`Uso por modelo falhou: ${r.status}`);
-  return r.json() as Promise<UsoModelo[]>;
+  if (IS_DEV) {
+    const r = await fetch(`${BASE}/nine/usage/models`, {
+      headers: headersComToken(token),
+    });
+    if (!r.ok) throw new Error(`Uso por modelo falhou: ${r.status}`);
+    return r.json() as Promise<UsoModelo[]>;
+  }
+  return apiInvoke<UsoModelo[]>('nine_usage_models', { token });
 }
 
 export async function nineSessions(token: string) {
-  const r = await fetch(`${BASE}/nine/sessions`, {
-    headers: { Authorization: `Bearer ${token}` },
-  });
-  if (!r.ok) throw new Error(`Sessões falhou: ${r.status}`);
-  return r.json() as Promise<Sessao[]>;
+  if (IS_DEV) {
+    const r = await fetch(`${BASE}/nine/sessions`, {
+      headers: headersComToken(token),
+    });
+    if (!r.ok) throw new Error(`Sessões falhou: ${r.status}`);
+    return r.json() as Promise<Sessao[]>;
+  }
+  return apiInvoke<Sessao[]>('nine_sessions', { token });
 }
 
 export async function nineTerminateSession(token: string, sessionId: string) {
-  const r = await fetch(
-    `${BASE}/nine/sessions/${encodeURIComponent(sessionId)}/terminate`,
-    { method: 'POST', headers: { Authorization: `Bearer ${token}` } },
-  );
-  if (!r.ok) throw new Error(`Encerrar sessão falhou: ${r.status}`);
-  return r.json();
+  if (IS_DEV) {
+    const r = await fetch(
+      `${BASE}/nine/sessions/${encodeURIComponent(sessionId)}/terminate`,
+      { method: 'POST', headers: headersComToken(token) },
+    );
+    if (!r.ok) throw new Error(`Encerrar sessão falhou: ${r.status}`);
+    return r.json();
+  }
+  return apiInvoke('nine_terminate_session', {
+    session_id: sessionId,
+    token,
+  });
 }
 
 export async function nineLogout(token: string) {
-  const r = await fetch(`${BASE}/nine/auth/logout`, {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${token}` },
-  });
-  if (!r.ok) throw new Error(`Logout falhou: ${r.status}`);
-  return r.json();
+  if (IS_DEV) {
+    const r = await fetch(`${BASE}/nine/auth/logout`, {
+      method: 'POST',
+      headers: headersComToken(token),
+    });
+    if (!r.ok) throw new Error(`Logout falhou: ${r.status}`);
+    return r.json();
+  }
+  return apiInvoke('nine_logout', { token });
 }
 
-/* ========== Rede (via backend em /api/rede/*) ========== */
+/* ------------------------------------------------------------------ */
+/* Rede                                                               */
+/* ------------------------------------------------------------------ */
 
 export async function getRedeServicos() {
-  const r = await fetch(`${BASE}/rede/servicos`);
-  if (!r.ok) throw new Error(`Servicos de rede falhou: ${r.status}`);
-  return r.json() as Promise<RedeServicosResponse>;
+  return apiCall<RedeServicosResponse>('rede_servicos', '/rede/servicos');
 }
 
 export async function getRedeInterfaces() {
-  const r = await fetch(`${BASE}/rede/interfaces`);
-  if (!r.ok) throw new Error(`Interfaces de rede falhou: ${r.status}`);
-  return r.json() as Promise<RedeInterfacesResponse>;
+  return apiCall<RedeInterfacesResponse>('rede_interfaces', '/rede/interfaces');
 }
 
-/* ========== Proxy de saída (via backend em /api/proxy/*) ========== */
+/* ------------------------------------------------------------------ */
+/* Proxy de saída                                                     */
+/* ------------------------------------------------------------------ */
 
 export async function getProxySaida() {
-  const r = await fetch(`${BASE}/proxy/saida`);
-  if (!r.ok) throw new Error(`Proxy de saída falhou: ${r.status}`);
-  return r.json() as Promise<ProxySaidaResponse>;
+  return apiCall<ProxySaidaResponse>('proxy_saida_estado', '/proxy/saida');
 }
 
 export async function ligarProxySaida(confirmar: boolean) {
-  const r = await fetch(`${BASE}/proxy/saida/ligar`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ confirmar }),
-  });
-  if (!r.ok) throw new Error(`Ligar proxy de saída falhou: ${r.status}`);
-  return r.json() as Promise<ProxySaidaResponse>;
+  if (IS_DEV) {
+    const r = await fetch(`${BASE}/proxy/saida/ligar`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ confirmar }),
+    });
+    if (!r.ok) throw new Error(`Ligar proxy de saída falhou: ${r.status}`);
+    return r.json() as Promise<ProxySaidaResponse>;
+  }
+  return apiInvoke<ProxySaidaResponse>('proxy_saida_ligar', { confirmar });
 }
 
 export async function desligarProxySaida(confirmar: boolean) {
-  const r = await fetch(`${BASE}/proxy/saida/desligar`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ confirmar }),
-  });
-  if (!r.ok) throw new Error(`Desligar proxy de saída falhou: ${r.status}`);
-  return r.json() as Promise<ProxySaidaResponse>;
+  if (IS_DEV) {
+    const r = await fetch(`${BASE}/proxy/saida/desligar`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ confirmar }),
+    });
+    if (!r.ok) throw new Error(`Desligar proxy de saída falhou: ${r.status}`);
+    return r.json() as Promise<ProxySaidaResponse>;
+  }
+  return apiInvoke<ProxySaidaResponse>('proxy_saida_desligar', { confirmar });
 }
 
-/* ========== Backup (via backend em /api/backup/*) ========== */
+/* ------------------------------------------------------------------ */
+/* Backup                                                             */
+/* ------------------------------------------------------------------ */
 
 export async function listarBackups() {
-  const r = await fetch(`${BASE}/backup`);
-  if (!r.ok) throw new Error(`Listar backups falhou: ${r.status}`);
-  return r.json() as Promise<BackupListResponse>;
+  return apiCall<BackupListResponse>('backup_listar', '/backup');
 }
 
 export async function criarBackup(senha: string) {
-  const r = await fetch(`${BASE}/backup`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ senha }),
-  });
-  if (!r.ok) throw new Error(`Criar backup falhou: ${r.status}`);
-  return r.json() as Promise<BackupCriarResponse>;
+  if (IS_DEV) {
+    const r = await fetch(`${BASE}/backup`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ senha }),
+    });
+    if (!r.ok) throw new Error(`Criar backup falhou: ${r.status}`);
+    return r.json() as Promise<BackupCriarResponse>;
+  }
+  return apiInvoke<BackupCriarResponse>('backup_criar', { senha });
 }
 
 export async function deletarBackup(arquivo: string) {
-  const r = await fetch(`${BASE}/backup/${encodeURIComponent(arquivo)}`, {
-    method: 'DELETE',
-  });
-  if (!r.ok) throw new Error(`Deletar backup falhou: ${r.status}`);
-  return r.json() as Promise<BackupDeletarResponse>;
+  if (IS_DEV) {
+    const r = await fetch(`${BASE}/backup/${encodeURIComponent(arquivo)}`, {
+      method: 'DELETE',
+    });
+    if (!r.ok) throw new Error(`Deletar backup falhou: ${r.status}`);
+    return r.json() as Promise<BackupDeletarResponse>;
+  }
+  return apiInvoke<BackupDeletarResponse>('backup_deletar', { arquivo });
 }
+
+/* ------------------------------------------------------------------ */
+/* Stream de métricas — substitui o SSE por eventos Tauri             */
+/* ------------------------------------------------------------------ */
 
 export type MetricaEventHandler = (metricas: Metricas) => void;
 
-export function conectarSSE(onMetrica: MetricaEventHandler): EventSource {
-  const fonte = new EventSource(`${BASE}/stream`);
+export function conectarSSE(onMetrica: MetricaEventHandler): { cancelar: () => void } {
+  if (IS_DEV) {
+    // No desenvolvimento, mantém o EventSource apontando para o backend externo.
+    const fonte = new EventSource(`${BASE}/stream`);
 
-  fonte.addEventListener('metrics', (evento) => {
+    fonte.addEventListener('metrics', (evento) => {
+      try {
+        const metricas: Metricas = JSON.parse(evento.data as string);
+        onMetrica(metricas);
+      } catch (e) {
+        console.error('Erro ao processar evento SSE metrics:', e);
+      }
+    });
+
+    fonte.onerror = (erro) => {
+      console.error('Erro no SSE:', erro);
+      fonte.close();
+    };
+
+    return { cancelar: () => fonte.close() };
+  }
+
+  // Em produção (Tauri): ouve o evento "metrics" emitido pelo backend embutido.
+  const cancelar = listen('metrics', (evento) => {
     try {
-      const metricas: Metricas = JSON.parse(evento.data as string);
+      const metricas: Metricas = JSON.parse(evento.payload as string);
       onMetrica(metricas);
     } catch (e) {
-      console.error('Erro ao processar evento SSE metrics:', e);
+      console.error('Erro ao processar evento Tauri metrics:', e);
     }
   });
 
-  fonte.onerror = (erro) => {
-    console.error('Erro no SSE:', erro);
-    fonte.close();
-  };
-
-  return fonte;
+  return { cancelar: () => cancelar.then(() => {}) };
 }

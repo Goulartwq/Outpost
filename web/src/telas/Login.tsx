@@ -1,9 +1,8 @@
 import { useState } from 'react';
-import { Lock, LogIn, AlertCircle } from 'lucide-react';
-import { nineLogin } from '../api';
+import { LogIn, AlertCircle } from 'lucide-react';
+import { login } from '../api';
 
 export default function Login({ onLogin }: { onLogin: (token: string) => void }) {
-  const [senha, setSenha] = useState('');
   const [erro, setErro] = useState<string | null>(null);
   const [carregando, setCarregando] = useState(false);
 
@@ -12,11 +11,11 @@ export default function Login({ onLogin }: { onLogin: (token: string) => void })
     setErro(null);
     setCarregando(true);
     try {
-      const { token } = await nineLogin(senha);
-      // Token fica apenas em memora (estado do React). Nao e salvo em localStorage nem em arquivo.
+      const { token } = await login();
+      // Token fica apenas em memória (estado do React). Não é salvo em localStorage nem em arquivo.
       onLogin(token);
     } catch (e) {
-      setErro(e instanceof Error ? e.message : 'Erro ao fazer login no 9Router');
+      setErro(e instanceof Error ? e.message : 'Erro ao fazer login');
     } finally {
       setCarregando(false);
     }
@@ -26,23 +25,12 @@ export default function Login({ onLogin }: { onLogin: (token: string) => void })
     <main className="tela-login">
       <div className="login-card">
         <div className="login-header">
-          <Lock size={32} />
-          <h1>Polaris — 9Router</h1>
+          <LogIn size={32} />
+          <h1>Polaris — Monitor do PC</h1>
         </div>
-        <p className="subtitulo">Acesso ao 9Router — somente leitura</p>
+        <p className="subtitulo">Acesso ao Polaris — sem senha, basta entrar</p>
 
         <form onSubmit={handleSubmit} className="login-form">
-          <label className="label">Senha do 9Router</label>
-          <input
-            type="password"
-            value={senha}
-            onChange={(e) => setSenha(e.target.value)}
-            placeholder="••••••••"
-            className="input-senha"
-            autoComplete="off"
-            autoCorrect="off"
-            spellCheck={false}
-          />
           {erro && (
             <div className="erro">
               <AlertCircle size={16} /> {erro}
@@ -60,7 +48,7 @@ export default function Login({ onLogin }: { onLogin: (token: string) => void })
         </form>
 
         <p className="aviso">
-          A senha fica apenas em memora deste navegador. Nao e salva em arquivo, no banco de dados nem em localStorage.
+          O acesso é local ao aplicativo. Não há senha nem transmissão de credenciais pela rede.
         </p>
       </div>
     </main>
