@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import Inicio from './telas/Inicio';
+import VisaoGeral from './telas/VisaoGeral';
 import MeuPc from './telas/MeuPc';
 import Sistema from './telas/Sistema';
 import Uso from './telas/Uso';
@@ -37,7 +37,7 @@ export default function App() {
       <main className="conteudo">
         <ErrorBoundary>
           {pagina === 'inicio' ? (
-            <Inicio />
+            <VisaoGeral />
           ) : pagina === 'meupc' ? (
             <MeuPc />
           ) : pagina === 'sistema' ? (
