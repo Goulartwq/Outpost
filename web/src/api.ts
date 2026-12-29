@@ -6,6 +6,8 @@ import type {
   NineLoginResponse,
   Provedor,
   ProvedorUso,
+  RedeInterfacesResponse,
+  RedeServicosResponse,
   Sessao,
   UsoDiario,
   UsoModelo,
@@ -140,6 +142,20 @@ export async function nineLogout(token: string) {
   });
   if (!r.ok) throw new Error(`Logout falhou: ${r.status}`);
   return r.json();
+}
+
+/* ========== Rede (via backend em /api/rede/*) ========== */
+
+export async function getRedeServicos() {
+  const r = await fetch(`${BASE}/rede/servicos`);
+  if (!r.ok) throw new Error(`Servicos de rede falhou: ${r.status}`);
+  return r.json() as Promise<RedeServicosResponse>;
+}
+
+export async function getRedeInterfaces() {
+  const r = await fetch(`${BASE}/rede/interfaces`);
+  if (!r.ok) throw new Error(`Interfaces de rede falhou: ${r.status}`);
+  return r.json() as Promise<RedeInterfacesResponse>;
 }
 
 export type MetricaEventHandler = (metricas: Metricas) => void;

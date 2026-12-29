@@ -4,11 +4,11 @@ import MeuPc from './telas/MeuPc';
 import Sistema from './telas/Sistema';
 import Uso from './telas/Uso';
 import Provedores from './telas/Provedores';
+import Rede from './telas/Rede';
 import Login from './telas/Login';
 import BarraLateral from './componentes/BarraLateral';
+import type { Pagina } from './tipos';
 import './estilos.css';
-
-type Pagina = 'inicio' | 'meupc' | 'sistema' | 'uso' | 'provedores';
 
 export default function App() {
   const [pagina, setPagina] = useState<Pagina>('inicio');
@@ -40,8 +40,10 @@ export default function App() {
           <Sistema />
         ) : pagina === 'uso' ? (
           <Uso token={token} />
-        ) : (
+        ) : pagina === 'provedores' ? (
           <Provedores token={token} />
+        ) : (
+          <Rede />
         )}
       </main>
     </div>

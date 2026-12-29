@@ -7,17 +7,18 @@ import {
   LogOut,
   Banknote,
   Server,
+  Network,
 } from 'lucide-react';
 import { useMenuState } from '../hooks/useMenuState';
 import ItemMenu from './ItemMenu';
-
-type Pagina = 'inicio' | 'meupc' | 'sistema' | 'uso' | 'provedores';
+import type { Pagina } from '../tipos';
 
 /** Itens de navegação disponíveis (só telas já implementadas). */
 const ITENS_MENU_BASE = [
   { label: 'Início', id: 'inicio' as Pagina, Icon: LayoutDashboard },
   { label: 'Meu PC', id: 'meupc' as Pagina, Icon: Monitor },
   { label: 'Sistema', id: 'sistema' as Pagina, Icon: Terminal },
+  { label: 'Rede', id: 'rede' as Pagina, Icon: Network },
 ] as const;
 
 /** Itens que aparecem somente após autenticação no 9Router. */

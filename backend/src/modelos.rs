@@ -117,7 +117,47 @@ pub struct NineLoginResponse {
     pub token: String,
 }
 
+/// Estado de um serviço de rede.
+#[derive(Serialize, Clone, Debug, PartialEq)]
+pub enum ServicoEstado {
+    Rodando,
+    Parado,
+    Desconhecido,
+}
 
+/// Um serviço monitorado (ex.: 9Router, OpenCode).
+#[derive(Serialize, Clone, Debug)]
+pub struct RedeServico {
+    pub nome: String,
+    pub endereco: String,
+    pub porta: u16,
+    pub estado: ServicoEstado,
+    /// Se o Outpost iniciou/gerencia este serviço (so esses podem ser desligados).
+    pub gerenciado_pelo_outpost: bool,
+}
+
+/// Resposta de GET /api/rede/servicos.
+#[derive(Serialize, Clone, Debug)]
+pub struct RedeServicosResponse {
+    pub servicos: Vec<RedeServico>,
+}
+
+/// Uma interface de rede com seu endereço IP.
+#[derive(Serialize, Clone, Debug)]
+pub struct RedeInterface {
+    pub nome: String,
+    pub ip: Option<String>,
+    pub ativo: bool,
+    pub rx_bytes: u64,
+    pub tx_bytes: u64,
+}
+
+/// Resposta de GET /api/rede/interfaces.
+#[derive(Serialize, Clone, Debug)]
+pub struct RedeInterfacesResponse {
+    pub interfaces: Vec<RedeInterface>,
+    pub ip_principal: Option<String>,
+}
 
 #[derive(Serialize, Clone, Debug)]
 pub struct AlertaResposta {

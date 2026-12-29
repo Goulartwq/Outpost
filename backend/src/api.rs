@@ -11,6 +11,8 @@ use reqwest::Client;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::convert::Infallible;
+use std::io::BufRead;
+use std::net::{TcpStream, UdpSocket};
 use std::pin::Pin;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -24,7 +26,8 @@ use crate::{
     banco,
     modelos::{
         AlertaResposta, AlertsResponse, AmostraHistoricoResponse, AppState, HealthResponse,
-        HistoryResponse, Metricas, NineLoginResponse,
+        HistoryResponse, Metricas, NineLoginResponse, RedeInterface, RedeInterfacesResponse,
+        RedeServico, RedeServicosResponse, ServicoEstado,
     },
 };
 
@@ -136,6 +139,9 @@ pub fn router(state: Arc<ApiState>) -> Router {
             "/api/nine/sessions/:session_id/terminate",
             post(nine_terminate_session),
         )
+        // --- Rede: estado de serviços e interfaces ---
+        .route("/api/rede/servicos", get(rede_servicos))
+        .route("/api/rede/interfaces", get(rede_interfaces))
         .with_state(state)
 }
 
@@ -434,7 +440,10 @@ async fn proxy_post(
 ) -> Result<Response<Body>, (StatusCode, Json<Value>)> {
     let url = format!("{}{}", NINE_ROUTER_BASE, caminho);
     let req = if let Some(auth) = headers.get("authorization") {
-        client.post(url).body(corpo.clone()).header("authorization", auth.clone())
+        client
+            .post(url)
+            .body(corpo.clone())
+            .header("authorization", auth.clone())
     } else {
         client.post(url).body(corpo.clone())
     };
@@ -477,7 +486,11 @@ async fn nine_login(
 ) -> Result<Json<NineLoginResponse>, (StatusCode, Json<Value>)> {
     let url = format!("{}/api/auth/login/password", NINE_ROUTER_BASE);
     let req = if let Some(auth) = headers.get("authorization") {
-        state.nine_client.post(url).body(corpo.clone()).header("authorization", auth.clone())
+        state
+            .nine_client
+            .post(url)
+            .body(corpo.clone())
+            .header("authorization", auth.clone())
     } else {
         state.nine_client.post(url).body(corpo)
     };
@@ -605,4 +618,163 @@ async fn nine_terminate_session(
         Bytes::new(),
     )
     .await
+}
+
+// ============================================================
+// Rede: estado de serviços e interfaces de rede
+// ============================================================
+
+/// Serviços monitorados (nome, endereço, porta). So o 9Router esta
+/// hard-coded por enquanto; o OpenCode aparece como desconhecido
+/// ate que seu endereço seja configurado.
+const SERVICOS_MONITORADOS: &[(&str, &str, u16, bool)] = &[
+    ("9Router", "127.0.0.1", 49374, false),
+    ("OpenCode", "127.0.0.1", 0, false),
+];
+
+/// Verifica se um serviço esta rodando tentando conectar TCP na porta.
+/// Porta 0 significa "endereço desconhecido" -> estado Desconhecido.
+fn verificar_servico(endereco: &str, porta: u16) -> ServicoEstado {
+    if porta == 0 {
+        return ServicoEstado::Desconhecido;
+    }
+    let endereco_completo = format!("{}:{}", endereco, porta);
+    match TcpStream::connect(&endereco_completo) {
+        Ok(_) => ServicoEstado::Rodando,
+        Err(_) => ServicoEstado::Parado,
+    }
+}
+
+/// GET /api/rede/servicos
+async fn rede_servicos(
+    State(_state): State<Arc<ApiState>>,
+    headers: HeaderMap,
+) -> Result<Json<RedeServicosResponse>, (StatusCode, Json<serde_json::Value>)> {
+    if !host_valido(&headers) {
+        return Err((
+            StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({ "erro": "Host inválido" })),
+        ));
+    }
+
+    let servicos: Vec<RedeServico> = SERVICOS_MONITORADOS
+        .iter()
+        .map(|(nome, endereco, porta, gerenciado)| RedeServico {
+            nome: nome.to_string(),
+            endereco: endereco.to_string(),
+            porta: *porta,
+            estado: verificar_servico(endereco, *porta),
+            gerenciado_pelo_outpost: *gerenciado,
+        })
+        .collect();
+
+    Ok(Json(RedeServicosResponse { servicos }))
+}
+
+/// Descobre o IP principal usado para sair para a internet,
+/// conectando um socket UDP a um endereço externo (sem enviar dados).
+fn ip_principal() -> Option<String> {
+    let socket = UdpSocket::bind("0.0.0.0:0").ok()?;
+    socket.connect("8.8.8.8:80").ok()?;
+    socket.local_addr().ok().map(|a| a.ip().to_string())
+}
+
+/// Lista interfaces de rede lendo /proc/net/dev (Linux) e, quando possivel,
+/// obtendo o IP via `ip -brief addr show`.
+fn listar_interfaces() -> RedeInterfacesResponse {
+    let mut interfaces: Vec<RedeInterface> = Vec::new();
+
+    // Tenta obter IPs via `ip -brief addr show`.
+    let ips_por_interface = obter_ips_por_interface();
+
+    if let Ok(arquivo) = std::fs::File::open("/proc/net/dev") {
+        let leitor = std::io::BufReader::new(arquivo);
+        for linha in leitor.lines().map_while(Result::ok) {
+            // Formato: "  iface: rx_bytes ... tx_bytes ..."
+            let partes: Vec<&str> = linha.splitn(2, ':').collect();
+            if partes.len() != 2 {
+                continue;
+            }
+            let nome = partes[0].trim();
+            if nome.is_empty() || nome == "lo" {
+                // ainda inclui lo, mas com IP 127.0.0.1 se houver
+            }
+            let campos: Vec<&str> = partes[1].split_whitespace().collect();
+            if campos.len() < 9 {
+                continue;
+            }
+            let rx_bytes: u64 = campos[0].parse().unwrap_or(0);
+            let tx_bytes: u64 = campos[8].parse().unwrap_or(0);
+
+            let ip = ips_por_interface.get(nome).cloned();
+
+            interfaces.push(RedeInterface {
+                nome: nome.to_string(),
+                ip,
+                ativo: true, // se aparece em /proc/net/dev, existe
+                rx_bytes,
+                tx_bytes,
+            });
+        }
+    }
+
+    // Ordena: lo primeiro, depois as demais alfabeticamente.
+    interfaces.sort_by(|a, b| {
+        let a_lo = a.nome == "lo";
+        let b_lo = b.nome == "lo";
+        match (a_lo, b_lo) {
+            (true, false) => std::cmp::Ordering::Less,
+            (false, true) => std::cmp::Ordering::Greater,
+            _ => a.nome.cmp(&b.nome),
+        }
+    });
+
+    RedeInterfacesResponse {
+        interfaces,
+        ip_principal: ip_principal(),
+    }
+}
+
+/// Obtém o mapeamento nome da interface -> IPv4 executando `ip -brief addr show`.
+fn obter_ips_por_interface() -> std::collections::HashMap<String, String> {
+    let mut mapa = std::collections::HashMap::new();
+    let saida = std::process::Command::new("ip")
+        .args(["-brief", "-4", "addr", "show"])
+        .output();
+
+    if let Ok(saida) = saida
+        && saida.status.success()
+    {
+        let texto = String::from_utf8_lossy(&saida.stdout);
+        for linha in texto.lines() {
+            let campos: Vec<&str> = linha.split_whitespace().collect();
+            if campos.len() < 3 {
+                continue;
+            }
+            let nome = campos[0];
+            // O terceiro campo e algo como "192.168.1.5/24"; extrai so o IP.
+            if let Some(ip_com_mascara) = campos.get(2)
+                && let Some(ip) = ip_com_mascara.split('/').next()
+                && !ip.is_empty()
+            {
+                mapa.insert(nome.to_string(), ip.to_string());
+            }
+        }
+    }
+    mapa
+}
+
+/// GET /api/rede/interfaces
+async fn rede_interfaces(
+    State(_state): State<Arc<ApiState>>,
+    headers: HeaderMap,
+) -> Result<Json<RedeInterfacesResponse>, (StatusCode, Json<serde_json::Value>)> {
+    if !host_valido(&headers) {
+        return Err((
+            StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({ "erro": "Host inválido" })),
+        ));
+    }
+
+    Ok(Json(listar_interfaces()))
 }

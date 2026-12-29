@@ -142,3 +142,36 @@ export interface Sessao {
   ultima_atividade: string;
   estado: string;
 }
+
+/* ========== Navegação ========== */
+
+export type Pagina = 'inicio' | 'meupc' | 'sistema' | 'uso' | 'provedores' | 'rede';
+
+/* ========== Rede ========== */
+
+export type EstadoServico = 'rodando' | 'parado' | 'desconhecido';
+
+export interface RedeServico {
+  nome: string;
+  endereco: string;
+  porta: number;
+  estado: EstadoServico;
+  gerenciado_pelo_outpost: boolean;
+}
+
+export interface RedeServicosResponse {
+  servicos: RedeServico[];
+}
+
+export interface RedeInterface {
+  nome: string;
+  ip: string | null;
+  ativo: boolean;
+  rx_bytes: number;
+  tx_bytes: number;
+}
+
+export interface RedeInterfacesResponse {
+  interfaces: RedeInterface[];
+  ip_principal: string | null;
+}
