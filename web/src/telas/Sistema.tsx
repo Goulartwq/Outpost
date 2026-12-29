@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback, useMemo } from 'react';
-import { conectarSSE } from '../api';
+import { conectarSSE, getProcesses } from '../api';
 import {
   Metricas,
   MetricaProcesso,
@@ -230,9 +230,7 @@ export default function Sistema() {
   // Carrega processos iniciais
   const carregarProcessos = useCallback(async () => {
     try {
-      const resposta = await fetch('/api/processes');
-      if (!resposta.ok) throw new Error(`Erro ${resposta.status}`);
-      const lista: MetricaProcesso[] = await resposta.json();
+      const lista = await getProcesses();
       setProcessos(lista);
     } catch (e) {
       setErro(e instanceof Error ? e.message : 'Erro ao carregar processos');

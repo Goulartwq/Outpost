@@ -326,14 +326,31 @@ export function conectarSSE(onMetrica: MetricaEventHandler): { cancelar: () => v
   }
 
   // Em produção (Tauri): ouve o evento "metrics" emitido pelo backend embutido.
-  const cancelar = listen('metrics', (evento) => {
+  // O listen() retorna uma Promise<Unsubscribe>; guardamos a função de cancelar
+  // para remover o listener ao sair da tela (evita acúmulo de listeners ao navegar).
+  let unsubscribe: (() => void) | null = null;
+  let cancelado = false;
+
+  listen('metrics', (evento) => {
+    if (cancelado) return;
     try {
       const metricas: Metricas = JSON.parse(evento.payload as string);
       onMetrica(metricas);
     } catch (e) {
       console.error('Erro ao processar evento Tauri metrics:', e);
     }
+  }).then(u => {
+    if (!cancelado) {
+      unsubscribe = u;
+    }
   });
 
-  return { cancelar: () => cancelar.then(() => {}) };
+  return {
+    cancelar: () => {
+      cancelado = true;
+      if (unsubscribe) {
+        unsubscribe();
+      }
+    }
+  };
 }
