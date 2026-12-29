@@ -1,30 +1,17 @@
-/* Polarís — tema limpo, organizado e leve.
-   Cores definidas como variáveis para fácil ajuste de tema claro/escuro. */
+/* Polarís — tema escuro, organizado e leve.
+   Cores conforme especificação da interface. */
 
 :root {
-  --fundo: #fafafa;
-  --fundo-cartao: #ffffff;
-  --texto: #1a1a1a;
-  --texto-suave: #666666;
-  --borda: #e5e5e5;
-  --destaque: #2563eb;
+  --fundo-conteudo: #1e1f22;
+  --fundo-barra-lateral: #292b2f;
+  --item-ativo: #3a3d43;
+  --borda: #3b3e44;
+  --texto: #e6e7e9;
+  --texto-suave: #a7abb2;
+  --destaque: #e6e7e9;
   --erro: #dc2626;
   --conectado: #16a34a;
   --desconectado: #ca8a04;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --fundo: #0f172a;
-    --fundo-cartao: #1e293b;
-    --texto: #f1f5f9;
-    --texto-suave: #94a3b8;
-    --borda: #334155;
-    --destaque: #3b82f6;
-    --erro: #ef4444;
-    --conectado: #22c55e;
-    --desconectado: #eab308;
-  }
 }
 
 * {
@@ -39,14 +26,128 @@ html, body, #root {
 
 body {
   font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-  background-color: var(--fundo);
+  background-color: var(--fundo-conteudo);
   color: var(--texto);
   line-height: 1.5;
-  padding: 1.5rem;
 }
 
-.tela-inicio {
-  max-width: 720px;
+.app {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+}
+
+/* --- Barra lateral --- */
+.barra-lateral {
+  display: flex;
+  flex-direction: column;
+  width: 232px;
+  background-color: var(--fundo-barra-lateral);
+  border-right: 1px solid var(--borda);
+  flex-shrink: 0;
+  transition: width 0.2s ease;
+}
+
+.barra-lateral.fechada {
+  width: 56px;
+}
+
+.botao-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  padding: 0.75rem;
+  background: transparent;
+  border: none;
+  color: var(--texto);
+  cursor: pointer;
+  font-size: 1.1rem;
+}
+
+.botao-toggle:hover {
+  background-color: var(--item-ativo);
+}
+
+.menu-lista {
+  display: flex;
+  flex-direction: column;
+  padding: 0.5rem 0;
+  overflow-y: auto;
+}
+
+.item-menu {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+  padding: 0.625rem 1rem;
+  background: transparent;
+  border: none;
+  color: var(--texto-suave);
+  cursor: pointer;
+  text-align: left;
+  transition: background-color 0.1s ease;
+  font-size: 0.9rem;
+}
+
+.item-menu:hover {
+  background-color: var(--item-ativo);
+  color: var(--texto);
+}
+
+.item-menu.ativo {
+  background-color: var(--item-ativo);
+  color: var(--destaque);
+  border-left: 3px solid var(--destaque);
+}
+
+.item-menu.ativo:hover {
+  background-color: var(--item-ativo);
+}
+
+.icone-menu {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  flex-shrink: 0;
+}
+
+.texto-menu {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Quando recolhida, esconder texto e centralizar ícones */
+.barra-lateral.fechada .texto-menu {
+  display: none;
+}
+
+.barra-lateral.fechada .icone-menu {
+  width: 100%;
+  justify-content: center;
+}
+
+.barra-lateral.fechada .item-menu {
+  padding: 0.625rem 0;
+  justify-content: center;
+  gap: 0;
+}
+
+/* --- Conteúdo principal --- */
+.conteudo {
+  flex: 1;
+  padding: 1.5rem;
+  overflow-y: auto;
+  background-color: var(--fundo-conteudo);
+}
+
+/* --- Telas --- */
+.tela-inicio,
+.tela-meupc {
+  max-width: 1200px;
   margin: 0 auto;
 }
 
@@ -55,6 +156,7 @@ h1 {
   font-weight: 700;
   letter-spacing: -0.02em;
   margin-bottom: 0.25rem;
+  color: var(--texto);
 }
 
 .subtitulo {
@@ -63,12 +165,14 @@ h1 {
   font-size: 0.95rem;
 }
 
+/* --- Cartões --- */
 .cartao {
-  background-color: var(--fundo-cartao);
+  background-color: var(--fundo-barra-lateral);
   border: 1px solid var(--borda);
-  border-radius: 12px;
+  border-radius: 8px;
   padding: 1.5rem;
   margin-bottom: 1rem;
+  color: var(--texto);
 }
 
 .cartao h2 {
@@ -78,8 +182,23 @@ h1 {
   display: flex;
   align-items: center;
   gap: 0.5rem;
+  color: var(--texto);
 }
 
+.vazio {
+  color: var(--texto-suave);
+  font-size: 0.95rem;
+  text-align: center;
+  padding: 2rem 0;
+}
+
+.erro {
+  color: var(--erro);
+  font-size: 0.875rem;
+  margin-top: 0.5rem;
+}
+
+/* Status */
 .status {
   font-size: 0.875rem;
   font-weight: 600;
@@ -92,36 +211,7 @@ h1 {
 .status.desconectado { color: var(--desconectado); }
 .status.erro { color: var(--erro); }
 
-.erro {
-  color: var(--erro);
-  font-size: 0.875rem;
-  margin-top: 0.5rem;
-}
-
-dl {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 0.5rem 1rem;
-}
-
-dt {
-  color: var(--texto-suave);
-  font-size: 0.875rem;
-  font-weight: 600;
-}
-
-dd {
-  font-size: 0.95rem;
-}
-
-.vazio {
-  color: var(--texto-suave);
-  font-size: 0.95rem;
-  text-align: center;
-  padding: 2rem 0;
-}
-
-/* --- Etapa 2: cartões de métrica --- */
+/* --- Métricas --- */
 .grade-metricas {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
@@ -138,7 +228,7 @@ dd {
 .valor-grande {
   font-size: 1.75rem;
   font-weight: 700;
-  color: var(--destaque);
+  color: var(--texto);
 }
 
 .detalhe {
@@ -148,10 +238,6 @@ dd {
 }
 
 /* CPU por núcleo */
-.cartao.cpu .valor-grande {
-  color: var(--texto);
-}
-
 .nucleos {
   display: flex;
   flex-wrap: wrap;
@@ -165,9 +251,9 @@ dd {
   align-items: center;
   gap: 0.25rem;
   padding: 0.5rem 0.75rem;
-  background-color: var(--fundo);
+  background-color: var(--fundo-conteudo);
   border: 1px solid var(--borda);
-  border-radius: 8px;
+  border-radius: 6px;
   font-size: 0.8rem;
 }
 
@@ -178,100 +264,42 @@ dd {
 
 .uso-nucleo {
   font-weight: 700;
-  color: var(--destaque);
+  color: var(--texto);
 }
 
-/* Botão reconectar */
+/* --- Botões --- */
 .botao {
   margin-top: 0.75rem;
   padding: 0.5rem 1rem;
   font-size: 0.875rem;
   font-weight: 600;
   color: var(--texto);
-  background-color: var(--fundo-cartao);
+  background-color: var(--fundo-barra-lateral);
   border: 1px solid var(--borda);
-  border-radius: 8px;
+  border-radius: 6px;
   cursor: pointer;
 }
 
 .botao:hover {
-  background-color: var(--fundo);
+  background-color: var(--item-ativo);
 }
 
-/* --- Etapa 3: navegação e tela Meu PC --- */
-.app {
-  display: flex;
-  flex-direction: column;
-  min-height: 100vh;
-}
-
-.menu {
-  display: flex;
-  gap: 0.5rem;
-  padding: 0.75rem 1.5rem;
-  background-color: var(--fundo-cartao);
-  border-bottom: 1px solid var(--borda);
-}
-
-.botao-nav {
-  padding: 0.5rem 1rem;
-  font-size: 0.9rem;
-  font-weight: 600;
-  color: var(--texto-suave);
-  background: transparent;
-  border: 1px solid transparent;
-  border-radius: 8px;
-  cursor: pointer;
-}
-
-.botao-nav:hover {
-  color: var(--texto);
-}
-
-.botao-nav.ativo {
-  color: var(--destaque);
-  border-color: var(--destaque);
-  background-color: rgba(37, 99, 235, 0.1);
-}
-
-.tela-meupc {
-  max-width: 1200px;
-  margin: 0 auto;
-  padding: 1.5rem;
-}
-
-.subtitulo {
-  color: var(--texto-suave);
-  margin-bottom: 1.5rem;
-  font-size: 0.95rem;
-}
-
-.cabecale-processo {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 1rem;
-  margin-bottom: 1rem;
-  flex-wrap: wrap;
-}
-
-.busca-ordenacao {
-  display: flex;
-  gap: 0.75rem;
-  align-items: center;
-  flex-wrap: wrap;
-}
-
+/* --- Formulários --- */
 .input-busca {
   padding: 0.5rem 0.75rem;
   font-size: 0.9rem;
   border: 1px solid var(--borda);
-  border-radius: 8px;
-  background-color: var(--fundo-cartao);
+  border-radius: 6px;
+  background-color: var(--fundo-conteudo);
   color: var(--texto);
   min-width: 220px;
 }
 
+.input-busca::placeholder {
+  color: var(--texto-suave);
+}
+
+/* --- Ordenação --- */
 .ordenacao {
   display: flex;
   gap: 0.5rem;
@@ -282,9 +310,9 @@ dd {
   font-size: 0.85rem;
   font-weight: 600;
   color: var(--texto-suave);
-  background-color: var(--fundo-cartao);
+  background-color: var(--fundo-conteudo);
   border: 1px solid var(--borda);
-  border-radius: 8px;
+  border-radius: 6px;
   cursor: pointer;
 }
 
@@ -296,9 +324,10 @@ dd {
 .btn-ordem.ativo {
   color: var(--destaque);
   border-color: var(--destaque);
-  background-color: rgba(37, 99, 235, 0.1);
+  background-color: rgba(230, 231, 233, 0.05);
 }
 
+/* --- Tabela de processos --- */
 .tabela-processos {
   width: 100%;
   border-collapse: collapse;
@@ -319,20 +348,32 @@ dd {
   color: var(--texto);
 }
 
-.cartao.cpu .valor-grande {
-  color: var(--texto);
+.cabecale-processo {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  margin-bottom: 1rem;
+  flex-wrap: wrap;
 }
 
-/* --- Etapa 4: gráfico, histórico e alertas --- */
+.busca-ordenacao {
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+/* --- Gráfico --- */
 .container-grafico {
   width: 100%;
   height: 300px;
 }
 
-/* Alertas ativos */
+/* --- Alertas --- */
 .cartao.alertas {
-  background-color: #fef2f2;
-  border-color: #fecaca;
+  background-color: rgba(220, 38, 38, 0.05);
+  border-color: var(--erro);
 }
 
 .lista-alertas {

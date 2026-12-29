@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import Inicio from './telas/Inicio';
 import MeuPc from './telas/MeuPc';
+import BarraLateral from './componentes/BarraLateral';
 import './estilos.css';
 
 type Pagina = 'inicio' | 'meupc';
@@ -10,22 +11,10 @@ export default function App() {
 
   return (
     <div className="app">
-      <nav className="menu">
-        <button
-          className={`botao-nav ${pagina === 'inicio' ? 'ativo' : ''}`}
-          onClick={() => setPagina('inicio')}
-        >
-          Início
-        </button>
-        <button
-          className={`botao-nav ${pagina === 'meupc' ? 'ativo' : ''}`}
-          onClick={() => setPagina('meupc')}
-        >
-          Meu PC
-        </button>
-      </nav>
-
-      {pagina === 'inicio' ? <Inicio /> : <MeuPc />}
+      <BarraLateral paginaAtual={pagina} onNavegar={setPagina} />
+      <main className="conteudo">
+        {pagina === 'inicio' ? <Inicio /> : <MeuPc />}
+      </main>
     </div>
   );
 }
